@@ -82,6 +82,28 @@ describe('postOgMeta', () => {
       .toBe('Archivio curato. Niente algoritmo.');
   });
 
+  it('truncates on code points: no lone surrogate before the ellipsis (title)', () => {
+    const note = 'a'.repeat(58) + '😀' + 'b'.repeat(10);
+    const og = postOgMeta({ ...base, title: '', note }, 'https://garden.example');
+    expect(og.title).toBe('a'.repeat(58) + '😀…');
+    expect(Array.from(og.title).length).toBe(60);
+    expect(og.title).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+
+  it('truncates on code points: no lone surrogate before the ellipsis (description)', () => {
+    const note = 'a'.repeat(153) + '😀' + 'b'.repeat(40);
+    const og = postOgMeta({ ...base, note }, 'https://garden.example');
+    expect(og.description).toBe('a'.repeat(153) + '😀…');
+    expect(Array.from(og.description).length).toBe(155);
+  });
+
+  it('does not truncate a note of exactly 60 / 155 code points', () => {
+    const emoji60 = '😀'.repeat(60);
+    expect(postOgMeta({ ...base, title: '', note: emoji60 }, 'https://g.example').title).toBe(emoji60);
+    const emoji155 = '😀'.repeat(155);
+    expect(postOgMeta({ ...base, note: emoji155 }, 'https://g.example').description).toBe(emoji155);
+  });
+
   it('falls back to subtitle then site title when title and note are empty', () => {
     const s = 'https://garden.example';
     expect(postOgMeta({ ...base, title: '', note: '' }, s).title).toBe('Frank Ocean · Blonde');
@@ -121,4 +143,64 @@ describe('parseOgTags', () => {
     const html = ' '.repeat(512 * 1024) + '<meta property="og:title" content="late">';
     expect(parseOgTags(html)).toEqual({});
   });
+
+  it('handles ">" inside quoted values and nested quotes of the other kind', () => {
+    expect(parseOgTags('<meta property="og:title" content="a > b">')).toEqual({ title: 'a > b' });
+    expect(parseOgTags("<meta property=\"og:description\" content='x \"quoted\" y'>")).toEqual({
+      description: 'x "quoted" y',
+    });
+  });
+
+  it('only looks at the head: ignores tags after </head> (case-insensitive)', () => {
+    const html =
+      '<head><meta property="og:title" content="in head"></HEAD><body><meta property="og:image" content="https://x/late.jpg">';
+    expect(parseOgTags(html)).toEqual({ title: 'in head' });
+  });
+
+  it('ignores anything past the first 128KB', () => {
+    const html = '<meta property="og:title" content="early">' + ' '.repeat(128 * 1024) +
+      '<meta property="og:image" content="https://x/late.jpg">';
+    expect(parseOgTags(html)).toEqual({ title: 'early' });
+  });
+
+  it('resumes after a malformed tag', () => {
+    expect(parseOgTags('<meta <meta property="og:title" content="ok">')).toEqual({ title: 'ok' });
+  });
+
+  // Output is untrusted raw text: callers must escape it and validate URLs.
+  it('decodes entities exactly once', () => {
+    expect(parseOgTags('<meta property="og:title" content="&amp;lt;b&amp;gt;">')).toEqual({ title: '&lt;b&gt;' });
+  });
+
+  it('leaves out-of-range and null numeric entities untouched without throwing', () => {
+    expect(parseOgTags('<meta property="og:title" content="x&#99999999;y">')).toEqual({ title: 'x&#99999999;y' });
+    expect(parseOgTags('<meta property="og:title" content="x&#0;y">')).toEqual({ title: 'x&#0;y' });
+  });
+});
+
+// Each input is 512KB of raw adversarial HTML. The parser must stay linear:
+// a quadratic implementation takes seconds to minutes here.
+describe('parseOgTags is linear-time on adversarial input', () => {
+  const SIZE = 512 * 1024;
+  const BUDGET_MS = 250;
+  const cases: Record<string, string> = {
+    'repeated unterminated <meta': '<meta '.repeat(Math.ceil(SIZE / 6)),
+    'one tag with a huge attribute name': '<meta ' + 'a'.repeat(SIZE) + '>',
+    'one terminated tag with a huge name, padded to 512KB':
+      '<meta ' + 'a'.repeat(100 * 1024) + '>' + ' '.repeat(SIZE - 100 * 1024 - 7),
+    'one unterminated tag with a huge name': '<meta ' + 'a'.repeat(SIZE),
+    'repeated open quotes': '<meta content="'.repeat(Math.ceil(SIZE / 15)),
+    'repeated unquoted attributes': '<meta property=og:title content='.repeat(Math.ceil(SIZE / 32)),
+    'long run of &# entities': '<meta property="og:title" content="' + '&#'.repeat(SIZE / 2) + '">',
+    'long run of &#x entities': '<meta property="og:title" content="' + '&#x'.repeat(SIZE / 3) + '">',
+    'one huge numeric entity without ;': '<meta property="og:title" content="&#' + '1'.repeat(SIZE) + '">',
+  };
+
+  for (const [name, input] of Object.entries(cases)) {
+    it(`finishes under ${BUDGET_MS}ms: ${name}`, () => {
+      const start = performance.now();
+      parseOgTags(input);
+      expect(performance.now() - start).toBeLessThan(BUDGET_MS);
+    });
+  }
 });

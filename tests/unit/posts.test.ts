@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSupabasePostsSource, getPostsSource, rowToPost, type PostsClient } from '../../src/lib/posts';
 import { fixturePosts } from '../../src/lib/posts.fixture';
 import { readEnv } from '../../src/lib/env';
-import { createBrowserClient, createServerClient } from '../../src/lib/supabase';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -161,18 +160,34 @@ describe('readEnv', () => {
   });
 });
 
+// Fresh module per test: createBrowserClient memoizes at module level.
+async function freshSupabase() {
+  vi.resetModules();
+  return import('../../src/lib/supabase');
+}
+
 describe('supabase clients', () => {
-  it('throw a clear error when env is missing', () => {
+  it('throw a clear error when env is missing', async () => {
     vi.stubEnv('PUBLIC_SUPABASE_URL', '');
     vi.stubEnv('PUBLIC_SUPABASE_ANON_KEY', '');
+    const { createServerClient, createBrowserClient } = await freshSupabase();
     expect(() => createServerClient()).toThrow('Missing PUBLIC_SUPABASE_URL or PUBLIC_SUPABASE_ANON_KEY');
     expect(() => createBrowserClient()).toThrow('Missing PUBLIC_SUPABASE_URL or PUBLIC_SUPABASE_ANON_KEY');
   });
 
-  it('build clients when env is present', () => {
+  it('build clients when env is present', async () => {
     vi.stubEnv('PUBLIC_SUPABASE_URL', 'https://example.supabase.co');
     vi.stubEnv('PUBLIC_SUPABASE_ANON_KEY', 'anon-key');
+    const { createServerClient, createBrowserClient } = await freshSupabase();
     expect(typeof createServerClient().from).toBe('function');
     expect(typeof createBrowserClient().from).toBe('function');
+  });
+
+  it('memoizes the browser client but creates a server client per call', async () => {
+    vi.stubEnv('PUBLIC_SUPABASE_URL', 'https://example.supabase.co');
+    vi.stubEnv('PUBLIC_SUPABASE_ANON_KEY', 'anon-key');
+    const { createServerClient, createBrowserClient } = await freshSupabase();
+    expect(createBrowserClient()).toBe(createBrowserClient());
+    expect(createServerClient()).not.toBe(createServerClient());
   });
 });

@@ -19,8 +19,16 @@ export function createServerClient() {
   });
 }
 
-/** Browser client: default session persistence (used by the admin login). */
+let browserClient: ReturnType<typeof createClient> | undefined;
+
+/**
+ * Browser client: default session persistence (used by the admin login).
+ * Memoized so repeated calls do not create several GoTrue clients.
+ */
 export function createBrowserClient() {
-  const { url, anonKey } = credentials();
-  return createClient(url, anonKey);
+  if (!browserClient) {
+    const { url, anonKey } = credentials();
+    browserClient = createClient(url, anonKey);
+  }
+  return browserClient;
 }
