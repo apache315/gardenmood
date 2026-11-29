@@ -200,14 +200,47 @@ export async function createPost(client: AdminClient, input: NewPostInput, now: 
   throw new Error('Could not save the post');
 }
 
-export async function listRecentPosts(client: AdminClient): Promise<Post[]> {
+export async function listRecentPosts(client: AdminClient, limit = 20): Promise<Post[]> {
   const { data, error, status } = await client
     .from('posts')
     .select('*')
     .order('created_at', { ascending: false })
-    .limit(20);
+    .limit(limit);
   if (error) fail(error, status, 'Could not load the posts');
   return ((data as Record<string, unknown>[] | null) ?? []).map(rowToPost);
+}
+
+/** The text fields the owner can change on an existing post. */
+export interface PostPatch {
+  category: Category;
+  title: string;
+  subtitle: string;
+  extra: string;
+  note: string;
+}
+
+/**
+ * Edits the visible text of a post. The slug (its public address), link, image,
+ * embed and pin are deliberately left alone: changing them could break links
+ * already shared or leave an embed pointing at something else.
+ */
+export async function updatePost(client: AdminClient, id: string, patch: PostPatch): Promise<Post> {
+  if (!CATEGORIES.includes(patch.category)) throw new Error('Categoria non valida');
+  const title = text(patch.title);
+  const note = text(patch.note);
+  if (!title && !note) throw new Error('Titolo o testo richiesto');
+
+  const row = {
+    category: patch.category,
+    title,
+    subtitle: text(patch.subtitle),
+    extra: text(patch.extra),
+    note,
+  };
+  const { data, error, status } = await client.from('posts').update(row).eq('id', id).select('*');
+  if (error) fail(error, status, 'Could not update the post');
+  requireRows(data);
+  return rowToPost((data as Record<string, unknown>[])[0]);
 }
 
 export async function setPinned(client: AdminClient, id: string, pinned: boolean): Promise<void> {

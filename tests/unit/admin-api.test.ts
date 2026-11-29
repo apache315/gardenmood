@@ -7,6 +7,7 @@ import {
   listRecentPosts,
   removeUploadedImage,
   setPinned,
+  updatePost,
   uploadImage,
   type AdminClient,
 } from '../../src/lib/admin-api';
@@ -458,5 +459,89 @@ describe('listRecentPosts', () => {
       ['limit', 20],
     ]);
     expect(posts[0]).toMatchObject({ id: 'a', slug: 'a-1', title: 'A', createdAt: '2026-11-29T10:00:00Z' });
+  });
+});
+
+describe('listRecentPosts with a limit', () => {
+  it('asks for as many posts as requested (default 20)', async () => {
+    const { client, calls } = fakeClient([{ data: [] }]);
+    await listRecentPosts(client, 40);
+    expect(calls[0].ops).toContainEqual(['limit', 40]);
+  });
+});
+
+describe('updatePost', () => {
+  const ROW = {
+    id: 'p1',
+    slug: 'il-piacere',
+    category: 'libri',
+    title: 'Il piacere',
+    subtitle: "Gabriele D'Annunzio",
+    created_at: '2026-11-29T10:00:00Z',
+  };
+
+  it('updates only the editable text fields, trimmed, targeted by id, and returns the post', async () => {
+    const { client, calls } = fakeClient([{ data: [ROW] }]);
+    const post = await updatePost(client, 'p1', {
+      category: 'libri',
+      title: '  Il piacere ',
+      subtitle: "Gabriele D'Annunzio ",
+      extra: ' 1889 ',
+      note: ' Mi ha colpito. ',
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].ops).toEqual([
+      ['update', { category: 'libri', title: 'Il piacere', subtitle: "Gabriele D'Annunzio", extra: '1889', note: 'Mi ha colpito.' }],
+      ['eq', 'id', 'p1'],
+      ['select', '*'],
+    ]);
+    expect(post).toMatchObject({ id: 'p1', slug: 'il-piacere', category: 'libri' });
+  });
+
+  it('never touches the slug, link, image, embed or pin', async () => {
+    const { client, calls } = fakeClient([{ data: [ROW] }]);
+    await updatePost(client, 'p1', { category: 'film', title: 'X', subtitle: '', extra: '', note: '' });
+    const sent = calls[0].ops[0][1] as Record<string, unknown>;
+    expect(Object.keys(sent).sort()).toEqual(['category', 'extra', 'note', 'subtitle', 'title']);
+  });
+
+  it('accepts an empty title when there is a note', async () => {
+    const { client } = fakeClient([{ data: [ROW] }]);
+    await expect(
+      updatePost(client, 'p1', { category: 'pensieri', title: '', subtitle: '', extra: '', note: 'Solo un pensiero' }),
+    ).resolves.toBeDefined();
+  });
+
+  it('rejects, without calling the database, a post left with no title and no note', async () => {
+    const { client, calls } = fakeClient();
+    await expect(
+      updatePost(client, 'p1', { category: 'film', title: '  ', subtitle: 'x', extra: '', note: ' ' }),
+    ).rejects.toThrow('Titolo o testo richiesto');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('rejects an unknown category without calling the database', async () => {
+    const { client, calls } = fakeClient();
+    await expect(
+      updatePost(client, 'p1', { category: 'zzz' as never, title: 'X', subtitle: '', extra: '', note: '' }),
+    ).rejects.toThrow('Categoria non valida');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('reports an edit that RLS filtered (0 rows) as not permitted', async () => {
+    const { client } = fakeClient([{ data: [] }]);
+    const err = await updatePost(client, 'p1', { category: 'film', title: 'X', subtitle: '', extra: '', note: '' }).catch(
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(NotPermittedError);
+  });
+
+  it('maps an RLS error to SessionExpiredError and other errors to a generic one', async () => {
+    const patch = { category: 'film' as const, title: 'X', subtitle: '', extra: '', note: '' };
+    const expired = fakeClient([{ error: { code: '42501', message: 'rls' } }]);
+    await expect(updatePost(expired.client, 'p1', patch)).rejects.toBeInstanceOf(SessionExpiredError);
+    const broken = fakeClient([{ error: { code: 'XX000', message: 'connection string secret' } }]);
+    const err = await updatePost(broken.client, 'p1', patch).catch((e: unknown) => e);
+    expect((err as Error).message).toBe('Could not update the post');
   });
 });

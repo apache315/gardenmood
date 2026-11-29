@@ -109,7 +109,10 @@ async function mockBackend(page: Page): Promise<Mock> {
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors(req) });
     mock.requests.push(req);
     const method = req.method();
-    if (method === 'GET') return json(route, 200, mock.rows);
+    if (method === 'GET') {
+      const limit = Number(new URL(req.url()).searchParams.get('limit') ?? mock.rows.length);
+      return json(route, 200, mock.rows.slice(0, limit));
+    }
     if (method === 'POST') {
       const body = req.postDataJSON() as Row;
       mock.inserts.push(body);
@@ -526,5 +529,108 @@ test.describe('post list actions', () => {
     await expect(toast(page)).toHaveText('Operazione non riuscita: accesso non valido o non permesso');
     expect(byMethod(mock, 'PATCH', '/rest/v1/posts')).toHaveLength(1);
     await expect(page.locator('[data-post-list] li').first().getByRole('button', { name: 'Fissa' })).toBeVisible();
+  });
+});
+
+test.describe('editing posts', () => {
+  const firstRow = (page: Page) => page.locator('[data-post-list] li').first();
+  const openEditor = async (page: Page) => {
+    await firstRow(page).getByRole('button', { name: 'Modifica' }).click();
+    return firstRow(page).locator('form');
+  };
+
+  test('Modifica opens a form with the current values and Salva sends only the text fields', async ({ page }) => {
+    const mock = await openConsole(page);
+    const form = await openEditor(page);
+    await expect(form.getByLabel('Titolo', { exact: true })).toHaveValue('La Haine');
+    await expect(form.getByLabel('Titolo', { exact: true })).toBeFocused();
+    await expect(form.getByLabel('Sottotitolo (autore, artista, regista)')).toHaveValue('Mathieu Kassovitz');
+
+    await form.getByLabel('Categoria').selectOption('libri');
+    await form.getByLabel('Titolo', { exact: true }).fill("  L'odio  ");
+    await form.getByLabel('Dettaglio (voto, anno, tag)').fill('★ 5/5');
+    await form.getByLabel('La tua nota').fill('Bianco e nero chirurgico.');
+    await form.getByRole('button', { name: 'Salva' }).click();
+
+    await expect(toast(page)).toHaveText('Salvato');
+    const patches = byMethod(mock, 'PATCH', '/rest/v1/posts');
+    expect(patches).toHaveLength(1);
+    expect(new URL(patches[0].url()).searchParams.get('id')).toBe('eq.p1');
+    expect(patches[0].postDataJSON()).toEqual({
+      category: 'libri',
+      title: "L'odio",
+      subtitle: 'Mathieu Kassovitz',
+      extra: '★ 5/5',
+      note: 'Bianco e nero chirurgico.',
+    });
+    await expect(firstRow(page).locator('p').first()).toHaveText("L'odio");
+    await expect(firstRow(page).locator('form')).toHaveCount(0);
+  });
+
+  test('Annulla closes the form, sends nothing and returns focus to Modifica', async ({ page }) => {
+    const mock = await openConsole(page);
+    const form = await openEditor(page);
+    await form.getByLabel('Titolo', { exact: true }).fill('Non salvare');
+    await form.getByRole('button', { name: 'Annulla' }).click();
+    await expect(firstRow(page).locator('form')).toHaveCount(0);
+    await expect(firstRow(page).locator('p').first()).toHaveText('La Haine');
+    await expect(firstRow(page).getByRole('button', { name: 'Modifica' })).toBeFocused();
+    expect(byMethod(mock, 'PATCH', '/rest/v1/posts')).toHaveLength(0);
+  });
+
+  test('a post left with no title and no note is not sent and the form stays open', async ({ page }) => {
+    const mock = await openConsole(page);
+    const form = await openEditor(page);
+    await form.getByLabel('Titolo', { exact: true }).fill('');
+    await form.getByLabel('La tua nota').fill('');
+    await form.getByRole('button', { name: 'Salva' }).click();
+    await expect(toast(page)).toHaveText('Titolo o testo richiesto');
+    expect(byMethod(mock, 'PATCH', '/rest/v1/posts')).toHaveLength(0);
+    await expect(form).toBeVisible();
+  });
+
+  test('an edit that RLS filters (0 rows) is reported and the typed text stays in the form', async ({ page }) => {
+    const mock = await openConsole(page);
+    mock.denyTargeted = true;
+    const form = await openEditor(page);
+    await form.getByLabel('Titolo', { exact: true }).fill('Nuovo titolo');
+    await form.getByRole('button', { name: 'Salva' }).click();
+    await expect(toast(page)).toHaveText('Operazione non riuscita: accesso non valido o non permesso');
+    await expect(form.getByLabel('Titolo', { exact: true })).toHaveValue('Nuovo titolo');
+  });
+
+  test('a double click on Salva sends exactly one PATCH', async ({ page }) => {
+    const mock = await openConsole(page);
+    const form = await openEditor(page);
+    await form.getByLabel('La tua nota').fill('Una nota');
+    await form.getByRole('button', { name: 'Salva' }).dblclick();
+    await expect(toast(page)).toHaveText('Salvato');
+    expect(byMethod(mock, 'PATCH', '/rest/v1/posts')).toHaveLength(1);
+  });
+});
+
+test.describe('long post lists', () => {
+  test('Carica altri post reveals the older posts and then disappears', async ({ page }) => {
+    const mock = await mockBackend(page);
+    mock.rows = Array.from({ length: 25 }, (_, i) => ({
+      ...seedRows()[0],
+      id: `p${i}`,
+      slug: `post-${i}`,
+      title: `Post ${i}`,
+      created_at: new Date(Date.UTC(2026, 10, 28, 10, 0) - i * 3_600_000).toISOString(),
+    }));
+    await page.goto('/admin');
+    await login(page);
+    await expect(page.locator('[data-post-list] li')).toHaveCount(20);
+    const more = page.getByRole('button', { name: 'Carica altri post' });
+    await expect(more).toBeVisible();
+    await more.click();
+    await expect(page.locator('[data-post-list] li')).toHaveCount(25);
+    await expect(more).toBeHidden();
+  });
+
+  test('with a short list there is no Carica altri button', async ({ page }) => {
+    await openConsole(page);
+    await expect(page.getByRole('button', { name: 'Carica altri post' })).toBeHidden();
   });
 });

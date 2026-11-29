@@ -1,14 +1,31 @@
-// The last 20 posts with open / pin / delete. Rows are built with
-// createElement + textContent only: every value comes from the database.
+// The owner's posts, newest first, with open / edit / pin / delete. Rows are
+// built with createElement + textContent/value only: every value comes from
+// the database.
 
-import { SessionExpiredError, deletePost, listRecentPosts, setPinned } from '../../lib/admin-api';
+import { SessionExpiredError, deletePost, listRecentPosts, setPinned, updatePost } from '../../lib/admin-api';
 import { formatPostDate } from '../../lib/dates';
-import type { Post } from '../../lib/types';
+import type { Category, Post } from '../../lib/types';
 import { runAction, type ConsoleContext } from './context';
 import { must } from './dom';
 
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const EXCERPT = 60;
+const PAGE = 20;
+
+const CATEGORY_OPTIONS: ReadonlyArray<readonly [Category, string]> = [
+  ['musica', 'Musica'],
+  ['film', 'Film'],
+  ['arte', 'Arte'],
+  ['articoli', 'Articoli'],
+  ['pensieri', 'Pensieri'],
+  ['libri', 'Libri'],
+];
+
+const labelClass = 'mb-1.5 block font-mono text-[11px] font-semibold tracking-wider text-neutral-300 uppercase';
+const fieldClass =
+  'min-h-11 w-full rounded-xl border border-border bg-bg-main px-3.5 py-2 text-base text-white placeholder:text-neutral-500 focus:border-accent focus:outline-none';
+const primaryClass =
+  'inline-flex min-h-11 items-center justify-center rounded-full bg-accent px-6 font-display text-sm font-bold tracking-wide text-black transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-50';
 
 const smallButton =
   'inline-flex min-h-11 items-center rounded-full border border-border px-3.5 font-mono text-[11px] tracking-wider uppercase';
@@ -34,10 +51,93 @@ function actionButton(verb: string, name: string, className: string): HTMLButton
   return button;
 }
 
+function fieldGroup(post: Post, name: string, text: string, control: HTMLElement): HTMLDivElement {
+  const id = `edit-${post.id.replace(/[^A-Za-z0-9_-]/g, '')}-${name}`;
+  control.id = id;
+  const wrap = el('div', '');
+  const lab = el('label', labelClass, text);
+  lab.htmlFor = id;
+  wrap.append(lab, control);
+  return wrap;
+}
+
 export function initPostList(ctx: ConsoleContext): () => Promise<void> {
   const list = must<HTMLUListElement>('[data-post-list]');
   const status = must<HTMLElement>('[data-list-status]');
+  const more = must<HTMLButtonElement>('[data-list-more]');
   let loadId = 0;
+  let limit = PAGE;
+
+  /** The edit form replaces the row's content; Annulla restores the row. */
+  function editForm(post: Post, li: HTMLLIElement): HTMLFormElement {
+    const form = el('form', 'space-y-3');
+    form.noValidate = true;
+
+    const category = el('select', `${fieldClass} font-mono text-sm uppercase`);
+    for (const [value, text] of CATEGORY_OPTIONS) {
+      const option = el('option', '', text);
+      option.value = value;
+      category.append(option);
+    }
+    category.value = post.category;
+
+    const title = el('input', fieldClass);
+    title.type = 'text';
+    title.autocomplete = 'off';
+    title.value = post.title;
+    const subtitle = el('input', fieldClass);
+    subtitle.type = 'text';
+    subtitle.autocomplete = 'off';
+    subtitle.value = post.subtitle;
+    const extra = el('input', fieldClass);
+    extra.type = 'text';
+    extra.autocomplete = 'off';
+    extra.value = post.extra;
+    const note = el('textarea', `${fieldClass} resize-y`);
+    note.rows = 4;
+    note.value = post.note;
+
+    const save = el('button', primaryClass, 'Salva');
+    save.type = 'submit';
+    const cancel = el('button', `${smallButton} text-neutral-200 hover:text-white`, 'Annulla');
+    cancel.type = 'button';
+    const buttons = el('div', 'flex flex-wrap items-center gap-2');
+    buttons.append(save, cancel);
+
+    form.append(
+      fieldGroup(post, 'category', 'Categoria', category),
+      fieldGroup(post, 'title', 'Titolo', title),
+      fieldGroup(post, 'subtitle', 'Sottotitolo (autore, artista, regista)', subtitle),
+      fieldGroup(post, 'extra', 'Dettaglio (voto, anno, tag)', extra),
+      fieldGroup(post, 'note', 'La tua nota', note),
+      buttons,
+    );
+
+    cancel.addEventListener('click', () => {
+      const fresh = row(post);
+      li.replaceWith(fresh);
+      fresh.querySelector<HTMLButtonElement>('[data-edit]')?.focus();
+    });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      void runAction(
+        ctx,
+        save,
+        async () => {
+          await updatePost(ctx.db, post.id, {
+            category: category.value as Category,
+            title: title.value,
+            subtitle: subtitle.value,
+            extra: extra.value,
+            note: note.value,
+          });
+        },
+        'Salvato',
+        'Non riesco a salvare, riprova',
+      );
+    });
+    return form;
+  }
 
   function row(post: Post): HTMLLIElement {
     const name = label(post);
@@ -58,6 +158,14 @@ export function initPostList(ctx: ConsoleContext): () => Promise<void> {
       open.rel = 'noopener noreferrer';
       actions.append(open);
     }
+
+    const edit = actionButton('Modifica', name, `${smallButton} text-neutral-200 hover:text-white`);
+    edit.dataset.edit = '';
+    edit.addEventListener('click', () => {
+      const form = editForm(post, li);
+      li.replaceChildren(form);
+      form.querySelector<HTMLInputElement>('input')?.focus();
+    });
 
     const pin = actionButton(
       post.pinned ? 'Togli da in evidenza' : 'Fissa',
@@ -81,19 +189,22 @@ export function initPostList(ctx: ConsoleContext): () => Promise<void> {
       void runAction(ctx, remove, () => deletePost(ctx.db, post), 'Eliminato', 'Non riesco a eliminare, riprova');
     });
 
-    actions.append(pin, remove);
+    actions.append(edit, pin, remove);
     li.append(head, actions);
     return li;
   }
 
-  return async function refresh(): Promise<void> {
+  async function refresh(): Promise<void> {
     const id = ++loadId;
     status.textContent = 'Carico i post…';
+    more.disabled = true;
     try {
-      const posts = await listRecentPosts(ctx.db);
+      const posts = await listRecentPosts(ctx.db, limit);
       if (id !== loadId) return;
       list.replaceChildren(...posts.map(row));
       status.textContent = posts.length ? '' : 'Nessun post, per ora.';
+      more.hidden = posts.length < limit;
+      more.disabled = false;
     } catch (error) {
       if (id !== loadId) return;
       if (error instanceof SessionExpiredError) {
@@ -101,7 +212,15 @@ export function initPostList(ctx: ConsoleContext): () => Promise<void> {
         ctx.expireSession();
       } else {
         status.textContent = 'Non riesco a caricare i post.';
+        more.disabled = false;
       }
     }
-  };
+  }
+
+  more.addEventListener('click', () => {
+    limit += PAGE;
+    void refresh();
+  });
+
+  return refresh;
 }
