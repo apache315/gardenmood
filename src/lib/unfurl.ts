@@ -13,7 +13,8 @@ export class UnfurlError extends Error {
 }
 
 const MAX_URL_LENGTH = 2048;
-const MAX_BODY_BYTES = 128 * 1024;
+// Letterboxd puts its JSON-LD (poster, director) ~300KB into a ~320KB page, so the cap must reach it.
+const MAX_BODY_BYTES = 512 * 1024;
 const MAX_REDIRECTS = 3;
 const TITLE_MAX = 300;
 const SUBTITLE_MAX = 300;
@@ -55,6 +56,140 @@ function extractTitleTag(html: string): string {
   const close = closeRe.exec(rest);
   const raw = close ? rest.slice(0, close.index) : rest;
   return clean(decodeEntities(raw), TITLE_MAX);
+}
+
+// ---- structured data (schema.org JSON-LD): films and books -------------------------
+//
+// Letterboxd, Goodreads and many bookshops describe the page as a Movie or Book in
+// JSON-LD, with the real poster/cover. Everything here is bounded: at most
+// LD_BLOCKS_MAX blocks of LD_BLOCK_MAX_CHARS each, found with indexOf (no regex
+// backtracking), and a shallow walk over at most LD_NODES_MAX nodes.
+
+const LD_BLOCKS_MAX = 5;
+const LD_BLOCK_MAX_CHARS = 64 * 1024;
+const LD_NODES_MAX = 50;
+const LD_NAMES_MAX = 3;
+
+interface Entity {
+  category: 'film' | 'libri';
+  name: string;
+  people: string[];
+  image: string;
+  year: string;
+}
+
+/** Drops one block comment at each end of the text (Letterboxd wraps its JSON in CDATA comments). */
+function stripEdgeComments(text: string): string {
+  let t = text.trim();
+  if (t.startsWith('/*')) {
+    const end = t.indexOf('*/');
+    if (end === -1) return '';
+    t = t.slice(end + 2).trim();
+  }
+  if (t.endsWith('*/')) {
+    const start = t.lastIndexOf('/*');
+    if (start !== -1) t = t.slice(0, start).trim();
+  }
+  return t;
+}
+
+function readLdBlocks(html: string): unknown[] {
+  const lower = html.toLowerCase();
+  const blocks: unknown[] = [];
+  let from = 0;
+  while (blocks.length < LD_BLOCKS_MAX) {
+    const open = lower.indexOf('<script', from);
+    if (open === -1) break;
+    const tagEnd = lower.indexOf('>', open);
+    if (tagEnd === -1) break;
+    const close = lower.indexOf('</script', tagEnd);
+    if (close === -1) break; // no closing tag anywhere after: nothing more to find
+    from = close + 8;
+    const tag = lower.slice(open, Math.min(tagEnd, open + 300));
+    if (!/application\/ld\+json/.test(tag)) continue;
+    const content = html.slice(tagEnd + 1, close);
+    if (content.length > LD_BLOCK_MAX_CHARS) continue;
+    try {
+      blocks.push(JSON.parse(stripEdgeComments(content)));
+    } catch {
+      /* not valid JSON: ignore this block */
+    }
+  }
+  return blocks;
+}
+
+function typesOf(node: Record<string, unknown>): string[] {
+  const t = node['@type'];
+  return (Array.isArray(t) ? t : [t]).filter((x): x is string => typeof x === 'string');
+}
+
+function findEntityNode(blocks: unknown[]): { node: Record<string, unknown>; category: 'film' | 'libri' } | null {
+  const queue: unknown[] = [...blocks];
+  let seen = 0;
+  while (queue.length && seen < LD_NODES_MAX) {
+    const item = queue.shift();
+    seen++;
+    if (Array.isArray(item)) {
+      queue.push(...item);
+      continue;
+    }
+    if (!item || typeof item !== 'object') continue;
+    const node = item as Record<string, unknown>;
+    const types = typesOf(node);
+    if (types.includes('Movie')) return { node, category: 'film' };
+    if (types.includes('Book')) return { node, category: 'libri' };
+    if (Array.isArray(node['@graph'])) queue.push(...(node['@graph'] as unknown[]));
+  }
+  return null;
+}
+
+function namesOf(value: unknown): string[] {
+  const out: string[] = [];
+  const visit = (v: unknown) => {
+    if (out.length >= LD_NAMES_MAX) return;
+    if (typeof v === 'string') {
+      const name = clean(v, 80);
+      if (name) out.push(name);
+    } else if (Array.isArray(v)) v.forEach(visit);
+    else if (v && typeof v === 'object') visit((v as Record<string, unknown>).name);
+  };
+  visit(value);
+  return out;
+}
+
+function firstImage(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return value.map(firstImage).find(Boolean) ?? '';
+  if (value && typeof value === 'object') return firstImage((value as Record<string, unknown>).url);
+  return '';
+}
+
+function readEntity(html: string, ogTitle: string | undefined): Entity | null {
+  const found = findEntityNode(readLdBlocks(html));
+  if (!found) return null;
+  const { node, category } = found;
+  const name = clean(typeof node.name === 'string' ? node.name : '', TITLE_MAX);
+  if (!name) return null;
+  const date = typeof node.datePublished === 'string' ? node.datePublished : typeof node.dateCreated === 'string' ? node.dateCreated : '';
+  const year = /^(\d{4})/.exec(date)?.[1] ?? /\((\d{4})\)\s*$/.exec(ogTitle ?? '')?.[1] ?? '';
+  return {
+    category,
+    name,
+    people: namesOf(category === 'film' ? node.director : node.author),
+    image: firstImage(node.image),
+    year,
+  };
+}
+
+/** https only, resolved against the page, bounded: anything else is not used. */
+function httpsImage(raw: string | undefined, base: string): string | null {
+  if (!raw) return null;
+  try {
+    const resolved = new URL(raw, base);
+    return resolved.protocol === 'https:' && resolved.href.length <= MAX_URL_LENGTH ? resolved.href : null;
+  } catch {
+    return null;
+  }
 }
 
 // ---- bounded network helpers -------------------------------------------------
@@ -255,15 +390,26 @@ async function unfurlArticle(url: URL, fetchFn: typeof fetch, signal: AbortSigna
   const og = parseOgTags(page.html);
   const domain = bareDomain(new URL(page.finalUrl).hostname);
 
-  let imageUrl: string | null = null;
-  if (og.image) {
-    try {
-      const resolved = new URL(og.image, page.finalUrl);
-      if (resolved.protocol === 'https:' && resolved.href.length <= MAX_URL_LENGTH) imageUrl = resolved.href;
-    } catch {
-      /* unparseable image url: ignore */
-    }
+  const entity = readEntity(page.html, og.title);
+  if (entity) {
+    const subtitle =
+      entity.category === 'film'
+        ? [entity.people.join(', '), entity.year].filter(Boolean).join(' · ')
+        : entity.people.join(', ');
+    return {
+      kind: 'article',
+      suggestedCategory: entity.category,
+      title: entity.name,
+      subtitle: clean(subtitle, SUBTITLE_MAX),
+      extra: '',
+      imageUrl: httpsImage(entity.image, page.finalUrl) ?? httpsImage(og.image, page.finalUrl),
+      spotifyEmbedUrl: null,
+      youtubeId: null,
+      domain,
+    };
   }
+
+  const imageUrl = httpsImage(og.image, page.finalUrl);
 
   return {
     kind: 'article',

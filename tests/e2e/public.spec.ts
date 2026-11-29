@@ -571,3 +571,24 @@ test.describe('books category', () => {
     await expect(page.locator('main article img').first()).toBeVisible();
   });
 });
+
+test.describe('covers that stop loading', () => {
+  test.beforeEach(async ({ page }) => {
+    // The fixture film has an external poster URL: make it fail like a dead link.
+    await page.route('https://letterboxd.test/**', (route) => route.abort());
+  });
+
+  test('a card falls back to the generated cover', async ({ page }) => {
+    await page.goto('/');
+    const img = page.locator('article:has(a[href="/p/la-haine"]) img').first();
+    await expect(img).toHaveAttribute('src', /^data:image\/svg\+xml/);
+    await expect(img).not.toHaveAttribute('data-fallback', /.+/);
+  });
+
+  test('the post page falls back too', async ({ page }) => {
+    await page.goto('/p/la-haine');
+    const img = page.locator('main article img').first();
+    await expect(img).toHaveAttribute('src', /^data:image\/svg\+xml/);
+  });
+});
+

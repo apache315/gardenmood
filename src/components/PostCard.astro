@@ -23,7 +23,12 @@ const ART_LABELS: Record<Post['category'], string> = {
   pensieri: 'NOTE // 00',
   libri: 'BOOK // READ',
 };
-const art = post.imageUrl ?? buildArtworkSVG(post.slug, ART_LABELS[post.category]);
+const generatedArt = buildArtworkSVG(post.slug, ART_LABELS[post.category]);
+const generatedPoster = buildPosterSVG(post.title, post.subtitle);
+const art = post.imageUrl ?? generatedArt;
+// If an external image stops loading, img-fallback.ts swaps in the generated cover.
+const fallbackArt = post.imageUrl ? generatedArt : undefined;
+const fallbackPoster = post.imageUrl ? generatedPoster : undefined;
 const linkText = post.title || post.note || 'Apri il post';
 const embed = embedFor(post);
 
@@ -59,6 +64,7 @@ const meta = 'font-mono text-[11px] text-neutral-400';
         >
           <img
             src={art}
+            data-fallback={fallbackArt}
             alt=""
             width="400"
             height="400"
@@ -134,7 +140,8 @@ const meta = 'font-mono text-[11px] text-neutral-400';
           ]}
         >
           <img
-            src={post.imageUrl ?? buildPosterSVG(post.title, post.subtitle)}
+            src={post.imageUrl ?? generatedPoster}
+            data-fallback={fallbackPoster}
             alt=""
             width="300"
             height="450"
@@ -191,6 +198,7 @@ const meta = 'font-mono text-[11px] text-neutral-400';
       <div class="relative w-full overflow-hidden rounded-t-[15px] bg-bg-main">
         <img
           src={art}
+          data-fallback={fallbackArt}
           alt={post.imageUrl ? post.title : ''}
           width="400"
           height="400"
@@ -235,8 +243,8 @@ const meta = 'font-mono text-[11px] text-neutral-400';
         <time datetime={post.createdAt} class:list={[meta, 'shrink-0']}>{date}</time>
       </div>
       {post.imageUrl && (
-        <div class="mb-3.5 h-36 w-full overflow-hidden rounded-xl border border-border">
-          <img src={post.imageUrl} alt="" loading="lazy" decoding="async" class="size-full object-cover" />
+        <div data-image-frame class="mb-3.5 h-36 w-full overflow-hidden rounded-xl border border-border">
+          <img src={post.imageUrl} data-fallback="hide" alt="" loading="lazy" decoding="async" class="size-full object-cover" />
         </div>
       )}
       <h2

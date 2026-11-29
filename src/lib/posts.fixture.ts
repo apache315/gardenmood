@@ -32,7 +32,8 @@ export const fixturePosts: Post[] = [
     spotifyEmbedUrl: null,
     youtubeId: null,
     domain: null,
-    imageUrl: null,
+    // An external https image that never loads in tests: exercises the generated-cover fallback.
+    imageUrl: 'https://letterboxd.test/film-poster/la-haine.jpg',
     pinned: true,
     createdAt: '2026-11-27T23:15:00.000Z',
   },

@@ -367,9 +367,9 @@ describe('unfurl: article', () => {
     });
   });
 
-  it('reads at most 128KB and cancels the stream', async () => {
+  it('reads at most 512KB and cancels the stream', async () => {
     const CHUNK = 16 * 1024;
-    const CAP = 128 * 1024;
+    const CAP = 512 * 1024;
     let pulled = 0;
     let cancelled = false;
     const head = new TextEncoder().encode('<html><head><meta property="og:title" content="Grande"></head>');
@@ -400,3 +400,125 @@ describe('unfurl: article', () => {
     expect(pulled).toBeLessThanOrEqual(CAP + 4 * CHUNK);
   });
 });
+
+describe('unfurl: films and books from structured data', () => {
+  const page = (ld: string, head = '') =>
+    htmlResponse(`<html><head>${head}</head><body><script type="application/ld+json">${ld}</script></body></html>`);
+
+  const FILM_URL = 'https://letterboxd.com/film/superbad/';
+  const POSTER = 'https://a.ltrbxd.com/resized/film-poster/4/7/7/7/6/47776-superbad-0-600-0-900-crop.jpg?v=b43686efcb';
+  const BACKDROP = 'https://a.ltrbxd.com/resized/sm/upload/ba/l2/7b/a5/superbad-1200-1200-675-675-crop-000000.jpg';
+  const filmLd = `/* <![CDATA[ */ ${JSON.stringify({
+    '@context': 'http://schema.org',
+    '@type': 'Movie',
+    name: 'Superbad',
+    image: POSTER,
+    director: [{ '@type': 'Person', name: 'Greg Mottola' }],
+  })} /* ]]> */`;
+  const filmHead = `<meta property="og:type" content="video.movie"><meta property="og:title" content="Superbad (2007)"><meta property="og:image" content="${BACKDROP}">`;
+
+  it('turns a Movie page into a film post with the vertical poster, director and year', async () => {
+    const { fn } = fakeFetch({ [FILM_URL]: page(filmLd, filmHead) });
+    const r = await unfurl(FILM_URL, fn);
+    expect(r).toMatchObject({
+      kind: 'article',
+      suggestedCategory: 'film',
+      title: 'Superbad',
+      subtitle: 'Greg Mottola · 2007',
+      extra: '',
+      imageUrl: POSTER,
+      domain: 'letterboxd.com',
+    });
+  });
+
+  it('turns a Book page into a libri post with authors and the cover', async () => {
+    const url = 'https://www.goodreads.com/book/show/35148869';
+    const ld = JSON.stringify({
+      '@type': 'Book',
+      name: 'Lezioni di meraviglia',
+      author: [
+        { '@type': 'Person', name: 'Andrea Colamedici' },
+        { '@type': 'Person', name: 'Maura Gancitano' },
+      ],
+      image: 'https://m.media-amazon.com/images/S/x/35148869.jpg',
+    });
+    const { fn } = fakeFetch({ [url]: page(ld, '<meta property="og:type" content="books.book">') });
+    const r = await unfurl(url, fn);
+    expect(r).toMatchObject({
+      suggestedCategory: 'libri',
+      title: 'Lezioni di meraviglia',
+      subtitle: 'Andrea Colamedici, Maura Gancitano',
+      extra: '',
+      imageUrl: 'https://m.media-amazon.com/images/S/x/35148869.jpg',
+      domain: 'goodreads.com',
+    });
+  });
+
+  it('accepts a plain-string author, a @graph wrapper and an array @type', async () => {
+    const url = 'https://shop.example/libro';
+    const ld = JSON.stringify({
+      '@graph': [{ '@type': 'WebSite', name: 'Shop' }, { '@type': ['Product', 'Book'], name: 'Il piacere', author: "Gabriele D'Annunzio" }],
+    });
+    const { fn } = fakeFetch({ [url]: page(ld) });
+    const r = await unfurl(url, fn);
+    expect(r).toMatchObject({ suggestedCategory: 'libri', title: 'Il piacere', subtitle: "Gabriele D'Annunzio" });
+  });
+
+  it('lists at most three names and leaves the year out when unknown', async () => {
+    const url = 'https://film.example/x';
+    const ld = JSON.stringify({ '@type': 'Movie', name: 'Film', director: ['A', 'B', 'C', 'D'] });
+    const { fn } = fakeFetch({ [url]: page(ld) });
+    expect((await unfurl(url, fn)).subtitle).toBe('A, B, C');
+  });
+
+  it('takes the year from datePublished when the title has none', async () => {
+    const url = 'https://film.example/y';
+    const ld = JSON.stringify({ '@type': 'Movie', name: 'Film', director: { name: 'Dir' }, datePublished: '2014-03-07' });
+    const { fn } = fakeFetch({ [url]: page(ld) });
+    expect((await unfurl(url, fn)).subtitle).toBe('Dir · 2014');
+  });
+
+  it('drops a non-https ld image and falls back to an https og:image, else null', async () => {
+    const url = 'https://film.example/z';
+    const ld = JSON.stringify({ '@type': 'Movie', name: 'Film', image: 'http://cdn.example/p.jpg' });
+    const withOg = fakeFetch({ [url]: page(ld, '<meta property="og:image" content="https://cdn.example/og.jpg">') });
+    expect((await unfurl(url, withOg.fn)).imageUrl).toBe('https://cdn.example/og.jpg');
+    const without = fakeFetch({ [url]: page(ld) });
+    expect((await unfurl(url, without.fn)).imageUrl).toBeNull();
+  });
+
+  it('ignores malformed JSON-LD and non Movie/Book types: the page stays an article', async () => {
+    const url = 'https://blog.example/post';
+    const bad = fakeFetch({ [url]: page('{ not json', '<meta property="og:title" content="Un articolo">') });
+    expect(await unfurl(url, bad.fn)).toMatchObject({ suggestedCategory: 'articoli', title: 'Un articolo' });
+    const other = fakeFetch({ [url]: page(JSON.stringify({ '@type': 'Article', name: 'X' }), '<meta property="og:title" content="Un articolo">') });
+    expect(await unfurl(url, other.fn)).toMatchObject({ suggestedCategory: 'articoli', title: 'Un articolo' });
+  });
+
+  it('ignores an oversized JSON-LD block', async () => {
+    const url = 'https://big.example/x';
+    const ld = JSON.stringify({ '@type': 'Movie', name: 'Film', junk: 'x'.repeat(70 * 1024) });
+    // A fresh Response per call: cloning a body this large can stall Node's tee().
+    const { fn } = fakeFetch({ [url]: () => page(ld, '<meta property="og:title" content="Fallback">') });
+    expect(await unfurl(url, fn)).toMatchObject({ suggestedCategory: 'articoli', title: 'Fallback' });
+  });
+
+  it('stays fast on pathological script markup', async () => {
+    const url = 'https://evil.example/x';
+    const body = '<script>'.repeat(15_000) + '/*'.repeat(20_000);
+    const { fn } = fakeFetch({ [url]: () => htmlResponse(body) });
+    const started = Date.now();
+    await unfurl(url, fn);
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
+  it('caps title and subtitle at 300 chars', async () => {
+    const url = 'https://film.example/long';
+    const ld = JSON.stringify({ '@type': 'Movie', name: 'T'.repeat(500), director: 'D'.repeat(500) });
+    const { fn } = fakeFetch({ [url]: page(ld) });
+    const r = await unfurl(url, fn);
+    expect(r.title.length).toBeLessThanOrEqual(300);
+    expect(r.subtitle.length).toBeLessThanOrEqual(300);
+  });
+});
+

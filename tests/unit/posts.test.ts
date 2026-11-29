@@ -47,7 +47,7 @@ describe('fixture source', () => {
       'nights-frank-ocean',
     ]);
     for (const p of fixturePosts) {
-      expect(p.imageUrl).toBeNull();
+      expect(p.imageUrl === null || p.imageUrl.startsWith('https://')).toBe(true);
       expect(new Date(p.createdAt).toISOString()).toBe(p.createdAt);
     }
     const actualLife = fixturePosts.find((p) => p.slug === 'actual-life-3')!;

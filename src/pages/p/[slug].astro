@@ -121,6 +121,7 @@ const action =
             ) : (
               <img
                 src={art}
+                data-fallback={post.imageUrl ? (isFilm ? buildPosterSVG(post.title, post.subtitle) : buildArtworkSVG(post.slug, ART_LABELS[post.category])) : undefined}
                 alt={post.imageUrl ? heading : ''}
                 width={isFilm ? 300 : 400}
                 height={isFilm ? 450 : 400}

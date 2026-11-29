@@ -21,7 +21,7 @@ const SPOTIFY_URL = 'https://open.spotify.com/track/7eqoqGkKwgOaWNNHx90uEZ?si=ab
 const SPOTIFY_EMBED = 'https://open.spotify.com/embed/track/7eqoqGkKwgOaWNNHx90uEZ?utm_source=generator&theme=0';
 
 type Row = Record<string, unknown>;
-type UnfurlMode = 'ok' | 'unauthorized' | 'hang' | 'invalid' | 'error';
+type UnfurlMode = 'ok' | 'film' | 'book' | 'unauthorized' | 'hang' | 'invalid' | 'error';
 type InsertMode = 'ok' | 'jwt-expired' | 'rls' | 'fail';
 
 interface Mock {
@@ -159,6 +159,30 @@ async function mockBackend(page: Page): Promise<Mock> {
         return json(route, 401, { error: 'unauthorized' });
       case 'invalid':
         return json(route, 400, { error: 'private-host' });
+      case 'film':
+        return json(route, 200, {
+          kind: 'article',
+          suggestedCategory: 'film',
+          title: 'Superbad',
+          subtitle: 'Greg Mottola · 2007',
+          extra: '',
+          imageUrl: 'https://a.ltrbxd.com/resized/film-poster/4/7/7/7/6/47776-superbad-0-600-0-900-crop.jpg?v=b43686efcb',
+          spotifyEmbedUrl: null,
+          youtubeId: null,
+          domain: 'letterboxd.com',
+        });
+      case 'book':
+        return json(route, 200, {
+          kind: 'article',
+          suggestedCategory: 'libri',
+          title: 'Lezioni di meraviglia',
+          subtitle: 'Andrea Colamedici, Maura Gancitano',
+          extra: '',
+          imageUrl: 'https://m.media-amazon.com/images/S/x/35148869.jpg',
+          spotifyEmbedUrl: null,
+          youtubeId: null,
+          domain: 'goodreads.com',
+        });
       case 'error':
         return json(route, 500, { error: 'server-error' });
       case 'hang':
@@ -356,6 +380,34 @@ test.describe('link composer', () => {
     expect(byMethod(mock, 'PATCH', '/rest/v1/posts')).toHaveLength(1);
     await expect(panel.getByLabel('Link', { exact: true })).toHaveValue('');
   });
+
+  for (const [mode, link, category, title, subtitle, image, domain] of [
+    ['film', 'https://letterboxd.com/film/superbad/', 'film', 'Superbad', 'Greg Mottola · 2007', 'https://a.ltrbxd.com/resized/film-poster/4/7/7/7/6/47776-superbad-0-600-0-900-crop.jpg?v=b43686efcb', 'letterboxd.com'],
+    ['book', 'https://www.goodreads.com/book/show/35148869', 'libri', 'Lezioni di meraviglia', 'Andrea Colamedici, Maura Gancitano', 'https://m.media-amazon.com/images/S/x/35148869.jpg', 'goodreads.com'],
+  ] as const) {
+    test(`pasting a ${mode} link fills category, title, author/director and the cover by itself`, async ({ page }) => {
+      const mock = await openConsole(page, (m) => {
+        m.unfurlMode = mode;
+      });
+      const panel = page.locator('#panel-link');
+      await typeLink(page, link);
+      await expect(panel.getByLabel('Titolo', { exact: true })).toHaveValue(title);
+      await expect(panel.getByLabel('Sottotitolo')).toHaveValue(subtitle);
+      await expect(panel.getByLabel('Categoria')).toHaveValue(category);
+      await expect(panel.locator('img').first()).toHaveAttribute('src', image);
+
+      await panel.getByRole('button', { name: 'Pubblica' }).click();
+      await expect(toast(page)).toHaveText('Pubblicato');
+      expect(mock.inserts[0]).toMatchObject({
+        category,
+        title,
+        subtitle,
+        url: link,
+        image_url: image,
+        domain,
+      });
+    });
+  }
 
   test('changing to a link whose preview fails clears the auto-filled text of the previous link', async ({ page }) => {
     const mock = await openConsole(page);
