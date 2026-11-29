@@ -16,3 +16,15 @@ export interface Post {
   pinned: boolean;
   createdAt: string;
 }
+
+export interface UnfurlResult {
+  kind: 'spotify' | 'youtube' | 'article';
+  suggestedCategory: Category;
+  title: string;
+  subtitle: string;
+  extra: string;
+  imageUrl: string | null;
+  spotifyEmbedUrl: string | null;
+  youtubeId: string | null;
+  domain: string;
+}
