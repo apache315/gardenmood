@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.vercel/
+.astro/
+.env
+.superpowers/
+test-results/
+playwright-report/
