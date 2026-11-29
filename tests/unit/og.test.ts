@@ -79,7 +79,7 @@ describe('postOgMeta', () => {
     expect(postOgMeta({ ...base, note: '' }, s).description).toBe('Frank Ocean · Blonde');
     expect(postOgMeta({ ...base, note: '', subtitle: '' }, s).description).toBe('Nights');
     expect(postOgMeta({ ...base, note: '', subtitle: '', title: '' }, s).description)
-      .toBe('Archivio curato. Niente algoritmo.');
+      .toBe('Cose che mi hanno cambiato la settimana.');
   });
 
   it('truncates on code points: no lone surrogate before the ellipsis (title)', () => {
