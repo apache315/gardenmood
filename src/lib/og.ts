@@ -43,7 +43,7 @@ const WHITESPACE = /\s/;
 
 const NAMED_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"' };
 
-function decodeEntities(text: string): string {
+export function decodeEntities(text: string): string {
   return text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|lt|gt|quot));/gi, (match, hex, dec, named) => {
     if (named) return NAMED_ENTITIES[named.toLowerCase()];
     const code = hex ? parseInt(hex, 16) : parseInt(dec, 10);
