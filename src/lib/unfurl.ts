@@ -175,10 +175,12 @@ async function unfurlYouTube(
 //  - Redirects are followed manually, at most MAX_REDIRECTS, and EVERY hop is
 //    validated with isValidUrl + isPublicHostname BEFORE it is requested.
 //  - One AbortSignal deadline covers all hops and the body read.
-//  - ACCEPTED RISK: DNS names that resolve to private IPs (DNS rebinding) are NOT
-//    covered, because isPublicHostname only inspects the hostname string. This is
-//    acceptable because the endpoint is owner-authenticated and Vercel functions
-//    have no internal network of value to reach.
+//  - ACCEPTED RISK: isPublicHostname only inspects the hostname STRING, so any
+//    public DNS name that resolves to a private, loopback or link-local address
+//    (DNS rebinding, but also plain names like 127.0.0.1.nip.io) is NOT blocked
+//    and could reach services listening on the function's own host. The risk is
+//    "blind": only the og/title fields of an HTML answer are returned. It is
+//    accepted because the endpoint is only usable by the authenticated owner.
 
 const isRedirect = (status: number) => [301, 302, 303, 307, 308].includes(status);
 
