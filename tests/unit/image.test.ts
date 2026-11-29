@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { compressImage, fitWithin } from '../../src/lib/image';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { compressImage, fitWithin, isSupportedImageFile } from '../../src/lib/image';
 
 describe('fitWithin', () => {
   it('scales a landscape image so the long side equals maxDim', () => {
@@ -39,5 +39,41 @@ describe('compressImage', () => {
     await expect(compressImage(new File(['x'], 'a.png', { type: 'image/png' }))).rejects.toThrow(
       'Formato non supportato',
     );
+  });
+});
+
+describe('isSupportedImageFile', () => {
+  it('accepts any image/* type', () => {
+    expect(isSupportedImageFile(new File(['x'], 'a', { type: 'image/gif' }))).toBe(true);
+  });
+
+  it('falls back to the extension when the browser gives no type (iOS HEIC)', () => {
+    for (const name of ['IMG_1.HEIC', 'a.heif', 'b.JPG', 'c.jpeg', 'd.png', 'e.WebP']) {
+      expect(isSupportedImageFile(new File(['x'], name, { type: '' }))).toBe(true);
+    }
+  });
+
+  it('rejects untyped files with other extensions and typed non-images', () => {
+    expect(isSupportedImageFile(new File(['x'], 'a.txt', { type: '' }))).toBe(false);
+    expect(isSupportedImageFile(new File(['x'], 'heic', { type: '' }))).toBe(false);
+    expect(isSupportedImageFile(new File(['x'], 'a.png', { type: 'application/pdf' }))).toBe(false);
+  });
+});
+
+describe('compressImage with an untyped file', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('attempts the decode for an untyped .heic and rejects cleanly when it fails', async () => {
+    const decode = vi.fn().mockRejectedValue(new Error('cannot decode'));
+    vi.stubGlobal('createImageBitmap', decode);
+    await expect(compressImage(new File(['x'], 'IMG_1.HEIC', { type: '' }))).rejects.toThrow('Formato non supportato');
+    expect(decode).toHaveBeenCalledOnce();
+  });
+
+  it('never decodes an untyped file with an unknown extension', async () => {
+    const decode = vi.fn();
+    vi.stubGlobal('createImageBitmap', decode);
+    await expect(compressImage(new File(['x'], 'a.txt', { type: '' }))).rejects.toThrow('Formato non supportato');
+    expect(decode).not.toHaveBeenCalled();
   });
 });

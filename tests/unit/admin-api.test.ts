@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  NotPermittedError,
   SessionExpiredError,
   createPost,
   deletePost,
@@ -33,7 +34,7 @@ function fakeClient(responses: Response[] = [], storage: { upload?: Response; re
       const call: Call = { table, ops: [] };
       calls.push(call);
       const builder: Record<string, unknown> = {};
-      for (const op of ['select', 'insert', 'update', 'delete', 'eq', 'order', 'limit', 'single']) {
+      for (const op of ['select', 'insert', 'update', 'delete', 'eq', 'neq', 'order', 'limit', 'single']) {
         builder[op] = (...args: unknown[]) => {
           call.ops.push([op, ...args]);
           return builder;
@@ -42,7 +43,10 @@ function fakeClient(responses: Response[] = [], storage: { upload?: Response; re
       builder.then = (resolve: (r: unknown) => unknown, reject: (e: unknown) => unknown) => {
         // Default: success; an insert echoes its payload back as the inserted row.
         const insert = call.ops.find(([op]) => op === 'insert');
-        const data = insert ? insertedRow(insert[1] as Record<string, unknown>) : null;
+        // A targeted update/delete with .select('id') returns the affected rows.
+        const targeted =
+          call.ops.some(([op]) => op === 'update' || op === 'delete') && call.ops.some(([op]) => op === 'select');
+        const data = insert ? insertedRow(insert[1] as Record<string, unknown>) : targeted ? [{ id: 'p1' }] : null;
         const next = queue.shift() ?? {};
         return Promise.resolve({ data, error: null, status: 200, ...next }).then(resolve, reject);
       };
@@ -277,23 +281,25 @@ describe('createPost', () => {
     expect(calls).toHaveLength(4);
   });
 
-  it('clears the other pins before inserting a pinned post', async () => {
+  it('inserts a pinned post first, then clears the other pins', async () => {
     const { client, calls } = fakeClient();
-    await createPost(client, input({ note: 'ciao', pinned: true }), NOW);
+    const created = await createPost(client, input({ note: 'ciao', pinned: true }), NOW);
     expect(calls).toHaveLength(2);
-    expect(calls[0].ops).toEqual([
+    expect(insertPayload(calls[0]).pinned).toBe(true);
+    expect(calls[1].ops).toEqual([
       ['update', { pinned: false }],
       ['eq', 'pinned', true],
+      ['neq', 'id', created.id],
     ]);
-    expect(insertPayload(calls[1]).pinned).toBe(true);
   });
 
-  it('maps an expired session while clearing pins and does not insert', async () => {
-    const { client, calls } = fakeClient([{ error: { code: '42501', message: 'rls' } }]);
-    await expect(createPost(client, input({ note: 'ciao', pinned: true }), NOW)).rejects.toBeInstanceOf(
-      SessionExpiredError,
-    );
-    expect(calls).toHaveLength(1);
+  it('still publishes when clearing the other pins fails, logging only the code', async () => {
+    const { client, calls } = fakeClient([{}, { error: { code: '42501', message: 'secret rls detail' } }]);
+    await expect(createPost(client, input({ note: 'ciao', pinned: true }), NOW)).resolves.toMatchObject({ pinned: true });
+    expect(calls).toHaveLength(2);
+    const logged = JSON.stringify(vi.mocked(console.error).mock.calls);
+    expect(logged).toContain('42501');
+    expect(logged).not.toContain('secret rls detail');
   });
 });
 
@@ -349,7 +355,7 @@ describe('deletePost', () => {
   it('deletes the row, then the bucket image', async () => {
     const { client, calls, storageCalls } = fakeClient();
     await deletePost(client, post({ imageUrl: `${PUBLIC_PREFIX}2026/0b6f2f7e-3a1c-4c39-9a57-2f7c9d1e4b10.webp` }));
-    expect(calls[0].ops).toEqual([['delete'], ['eq', 'id', 'p1']]);
+    expect(calls[0].ops).toEqual([['delete'], ['eq', 'id', 'p1'], ['select', 'id']]);
     expect(storageCalls).toEqual([['remove', 'post-images', ['2026/0b6f2f7e-3a1c-4c39-9a57-2f7c9d1e4b10.webp']]]);
   });
 
@@ -363,6 +369,14 @@ describe('deletePost', () => {
   it('does not fail when the image removal fails', async () => {
     const { client } = fakeClient([], { remove: { error: { message: 'boom', status: 500 } } });
     await expect(deletePost(client, post({ imageUrl: `${PUBLIC_PREFIX}2026/abc.webp` }))).resolves.toBeUndefined();
+  });
+
+  it('reports a delete that RLS filtered (0 rows) as not permitted and keeps the image', async () => {
+    const { client, storageCalls } = fakeClient([{ data: [] }]);
+    await expect(deletePost(client, post({ imageUrl: `${PUBLIC_PREFIX}2026/abc.webp` }))).rejects.toBeInstanceOf(
+      NotPermittedError,
+    );
+    expect(storageCalls).toHaveLength(0);
   });
 
   it('does not touch the image when the row delete fails', async () => {
@@ -384,17 +398,19 @@ describe('removeUploadedImage', () => {
 });
 
 describe('setPinned', () => {
-  it('pins one post after clearing the others', async () => {
+  it('pins the target first, then clears the other pins', async () => {
     const { client, calls } = fakeClient();
     await setPinned(client, 'p1', true);
     expect(calls.map((c) => c.ops)).toEqual([
       [
-        ['update', { pinned: false }],
-        ['eq', 'pinned', true],
-      ],
-      [
         ['update', { pinned: true }],
         ['eq', 'id', 'p1'],
+        ['select', 'id'],
+      ],
+      [
+        ['update', { pinned: false }],
+        ['eq', 'pinned', true],
+        ['neq', 'id', 'p1'],
       ],
     ]);
   });
@@ -406,8 +422,22 @@ describe('setPinned', () => {
       [
         ['update', { pinned: false }],
         ['eq', 'id', 'p1'],
+        ['select', 'id'],
       ],
     ]);
+  });
+
+  it('reports a pin that RLS filtered (0 rows) as not permitted and clears nothing', async () => {
+    const { client, calls } = fakeClient([{ data: [] }]);
+    const err = await setPinned(client, 'p1', true).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NotPermittedError);
+    expect((err as Error).message).toBe('Operazione non riuscita: accesso non valido o non permesso');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('does not fail when clearing the other pins fails', async () => {
+    const { client } = fakeClient([{}, { error: { code: 'XX000', message: 'boom' } }]);
+    await expect(setPinned(client, 'p1', true)).resolves.toBeUndefined();
   });
 
   it('maps RLS denial to SessionExpiredError', async () => {

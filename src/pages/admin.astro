@@ -63,7 +63,7 @@ const tab =
     <div data-view="console" hidden class="space-y-8">
       <section aria-labelledby="composer-title" class="rounded-2xl border border-border bg-card p-4 sm:p-6">
         <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 id="composer-title" class="font-display text-lg font-bold text-white">Cosa vuoi pubblicare?</h2>
+          <h2 id="composer-title" tabindex="-1" class="font-display text-lg font-bold text-white">Cosa vuoi pubblicare?</h2>
           <div role="tablist" aria-label="Tipo di post" class="flex rounded-xl border border-border bg-bg-main p-1">
             <button type="button" role="tab" id="tab-link" aria-controls="panel-link" aria-selected="true" data-tab="link" class={tab}>Incolla Link</button>
             <button type="button" role="tab" id="tab-file" aria-controls="panel-file" aria-selected="false" tabindex="-1" data-tab="file" class={tab}>Carica File</button>

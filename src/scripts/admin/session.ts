@@ -93,6 +93,7 @@ export function initSession(client: Client, onConsoleShown: () => void): Session
       }
       password.value = '';
       apply(true);
+      must<HTMLElement>('#composer-title').focus();
     } catch {
       setLoginError('Connessione non riuscita, riprova');
     } finally {
@@ -110,7 +111,7 @@ export function initSession(client: Client, onConsoleShown: () => void): Session
       /* the local session is removed before the network call */
     } finally {
       logout.disabled = false;
-      showLogin(false);
+      showLogin(true);
     }
   });
 
