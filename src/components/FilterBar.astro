@@ -15,6 +15,7 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'arte', label: 'Arte' },
   { id: 'articoli', label: 'Articoli' },
   { id: 'pensieri', label: 'Pensieri' },
+  { id: 'libri', label: 'Libri' },
 ];
 
 const { active, counts } = Astro.props;
@@ -23,7 +24,7 @@ const { active, counts } = Astro.props;
 <nav aria-label="Categorie" class="-mx-4 mb-6 sm:mx-0">
   <ul class="no-scrollbar flex items-center gap-2 overflow-x-auto px-4 py-1 sm:px-0">
     {
-      FILTERS.map((f) => {
+      FILTERS.filter((f) => f.id === 'tutto' || f.id === active || counts[f.id] > 0).map((f) => {
         const isActive = f.id === active;
         return (
           <li class="shrink-0">

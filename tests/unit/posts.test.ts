@@ -36,12 +36,13 @@ describe('rowToPost', () => {
 });
 
 describe('fixture source', () => {
-  it('has the 6 expected posts with fixed dates and no image data URIs', () => {
+  it('has the 7 expected posts with fixed dates and no image data URIs', () => {
     expect(fixturePosts.map((p) => p.slug).sort()).toEqual([
       'actual-life-3',
       'architettura-brutalista-neon',
       'community-piccole-archivi-curati',
       'il-gusto-personale',
+      'la-coscienza-di-zeno',
       'la-haine',
       'nights-frank-ocean',
     ]);
@@ -62,7 +63,7 @@ describe('fixture source', () => {
   it('lists pinned first, then newest first', async () => {
     vi.stubEnv('POSTS_SOURCE', 'fixture');
     const list = await getPostsSource().listPosts();
-    expect(list).toHaveLength(6);
+    expect(list).toHaveLength(7);
     expect(list[0].slug).toBe('la-haine');
     expect(list[0].pinned).toBe(true);
     const rest = list.slice(1);
@@ -143,7 +144,7 @@ describe('supabase source', () => {
 describe('getPostsSource', () => {
   it('uses the fixture only when POSTS_SOURCE is exactly "fixture"', async () => {
     vi.stubEnv('POSTS_SOURCE', 'fixture');
-    expect(await getPostsSource().listPosts()).toHaveLength(6);
+    expect(await getPostsSource().listPosts()).toHaveLength(7);
     // Anything else selects supabase, which fails without credentials.
     vi.stubEnv('POSTS_SOURCE', 'Fixture');
     vi.stubEnv('PUBLIC_SUPABASE_URL', '');

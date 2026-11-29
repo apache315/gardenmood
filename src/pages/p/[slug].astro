@@ -41,6 +41,7 @@ const ART_LABELS: Record<Post['category'], string> = {
   arte: 'VISUAL // ART',
   articoli: 'ESSAY // READ',
   pensieri: 'NOTE // 00',
+  libri: 'BOOK // READ',
 };
 const CATEGORY_NAMES: Record<Post['category'], string> = {
   musica: 'Musica',
@@ -48,6 +49,7 @@ const CATEGORY_NAMES: Record<Post['category'], string> = {
   arte: 'Arte',
   articoli: 'Articolo',
   pensieri: 'Pensiero',
+  libri: 'Libro',
 };
 
 const site = siteUrl(Astro.url.origin);
@@ -60,11 +62,11 @@ const quoteHeading = Boolean(post && !post.title.trim() && post.note.trim() && p
 const heading = post ? (quoteHeading ? post.note.trim() : post.title.trim() || og!.title) : '';
 const date = post ? formatPostDate(post.createdAt, new Date()) : '';
 const sourceUrl = post?.url && /^https?:\/\//i.test(post.url) ? post.url : null;
-const isFilm = post?.category === 'film';
+const isFilm = post?.category === 'film' || post?.category === 'libri';
 // Generated artwork only stands in for a missing cover (music, film, art). Thoughts
 // and articles without an image read better as plain text than with a decoration.
 const showMedia = Boolean(
-  post && (embed || post.imageUrl || post.category === 'musica' || post.category === 'film' || post.category === 'arte'),
+  post && (embed || post.imageUrl || post.category === 'musica' || post.category === 'film' || post.category === 'arte' || post.category === 'libri'),
 );
 const art = post
   ? (post.imageUrl ??

@@ -1,4 +1,4 @@
-export type Category = 'musica' | 'film' | 'arte' | 'articoli' | 'pensieri';
+export type Category = 'musica' | 'film' | 'arte' | 'articoli' | 'pensieri' | 'libri';
 
 export interface Post {
   id: string;

@@ -10,7 +10,7 @@ import { getPostsSource } from '../lib/posts';
 import { SITE, siteUrl } from '../lib/site';
 import type { Category, Post } from '../lib/types';
 
-const CATEGORIES: Category[] = ['musica', 'film', 'arte', 'articoli', 'pensieri'];
+const CATEGORIES: Category[] = ['musica', 'film', 'arte', 'articoli', 'pensieri', 'libri'];
 const isCategory = (value: string | null): value is Category =>
   CATEGORIES.includes(value as Category);
 

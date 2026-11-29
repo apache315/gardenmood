@@ -12,7 +12,7 @@ import { showToast } from './toast';
 import { fetchUnfurl } from './unfurl-client';
 
 const DEBOUNCE_MS = 300;
-const LINK_CATEGORIES: readonly Category[] = ['musica', 'film', 'articoli', 'arte'];
+const LINK_CATEGORIES: readonly Category[] = ['musica', 'film', 'articoli', 'arte', 'libri'];
 
 export function initLinkComposer(ctx: ConsoleContext): void {
   const panel = must<HTMLElement>('#panel-link');

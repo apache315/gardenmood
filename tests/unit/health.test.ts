@@ -18,7 +18,7 @@ describe('GET /api/health', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(res.headers.get('content-type')).toContain('application/json');
-    expect(await res.json()).toEqual({ ok: true, posts: 6 });
+    expect(await res.json()).toEqual({ ok: true, posts: 7 });
   });
 
   it('answers 503 without leaking details when the source fails', async () => {

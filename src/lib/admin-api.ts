@@ -72,7 +72,7 @@ export interface AdminClient {
 // ---- Constants ---------------------------------------------------------------
 
 const BUCKET = 'post-images';
-const CATEGORIES: readonly Category[] = ['musica', 'film', 'arte', 'articoli', 'pensieri'];
+const CATEGORIES: readonly Category[] = ['musica', 'film', 'arte', 'articoli', 'pensieri', 'libri'];
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
 const EXTENSIONS: Record<string, string> = { 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png' };
 // Only object paths this console creates (YYYY/<uuid>.<ext>) are ever removed.

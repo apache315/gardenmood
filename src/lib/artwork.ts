@@ -50,9 +50,52 @@ export function buildArtworkSVG(seed: string, label: string): string {
 }
 
 /** Vertical 300x450 film poster carrying the title and subtitle. */
+const POSTER_LINE_CHARS = 15;
+const POSTER_MAX_LINES = 3;
+
+/** Breaks a title into at most `maxLines` lines of `maxChars` code points; adds … when cut. */
+function wrapTitle(text: string, maxChars: number, maxLines: number): string[] {
+  const len = (t: string) => Array.from(t).length;
+  const lines: string[] = [];
+  let current = '';
+  for (let word of text.trim().split(/\s+/).filter(Boolean)) {
+    while (len(word) > maxChars) {
+      if (current) {
+        lines.push(current);
+        current = '';
+      }
+      lines.push(Array.from(word).slice(0, maxChars).join(''));
+      word = Array.from(word).slice(maxChars).join('');
+    }
+    const next = current ? `${current} ${word}` : word;
+    if (len(next) <= maxChars) current = next;
+    else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  if (lines.length > maxLines) {
+    const kept = lines.slice(0, maxLines);
+    const last = Array.from(kept[maxLines - 1]);
+    kept[maxLines - 1] = (last.length >= maxChars ? last.slice(0, maxChars - 1) : last).join('') + '…';
+    return kept;
+  }
+  return lines.length ? lines : [''];
+}
+
 export function buildPosterSVG(title: string, subtitle: string): string {
-  const name = escapeXml(Array.from(title.toUpperCase()).slice(0, 18).join(''));
+  const lines = wrapTitle(title.toUpperCase(), POSTER_LINE_CHARS, POSTER_MAX_LINES);
+  const firstY = 322;
+  const lineHeight = 26;
+  const titleText = lines
+    .map(
+      (line, n) =>
+        `<text x="150" y="${firstY + n * lineHeight}" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="20" letter-spacing="2" fill="#FFFFFF">${escapeXml(line)}</text>`,
+    )
+    .join('');
   const sub = escapeXml(Array.from(subtitle.toUpperCase()).slice(0, 32).join(''));
+  const subY = firstY + (lines.length - 1) * lineHeight + 30;
   return toDataUri(`
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 450">
       <defs>
@@ -64,7 +107,7 @@ export function buildPosterSVG(title: string, subtitle: string): string {
       </defs>
       <rect width="300" height="450" fill="url(#g)"/>
       <circle cx="150" cy="185" r="76" fill="#090909" fill-opacity="0.72" stroke="#FF5500" stroke-width="2"/>
-      <text x="150" y="345" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="22" letter-spacing="3" fill="#FFFFFF">${name}</text>
-      <text x="150" y="372" text-anchor="middle" font-family="monospace" font-size="11" fill="#A3A3A3">${sub}</text>
+      ${titleText}
+      <text x="150" y="${subY}" text-anchor="middle" font-family="monospace" font-size="11" fill="#A3A3A3">${sub}</text>
     </svg>`);
 }

@@ -3,8 +3,8 @@ import { readEnv } from './env';
 // Owner-editable texts. Leave `instagram` empty to hide every IG link.
 export const SITE = {
   name: 'GardenMood',
-  manifesto: 'Cose che mi hanno cambiato la settimana.',
-  instagram: '',
+  manifesto: 'Cose che hanno suscitato il mio interesse.',
+  instagram: 'apache_toscano',
 };
 
 /** `https://instagram.com/<handle>`, or null when no handle is set. */

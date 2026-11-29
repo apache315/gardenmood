@@ -8,7 +8,7 @@ export type UnfurlOutcome =
   | { ok: false; reason: 'unauthorized' | 'invalid' | 'unavailable' };
 
 const DEFAULT_TIMEOUT_MS = 6000;
-const CATEGORIES: readonly Category[] = ['musica', 'film', 'arte', 'articoli', 'pensieri'];
+const CATEGORIES: readonly Category[] = ['musica', 'film', 'arte', 'articoli', 'pensieri', 'libri'];
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const strOrNull = (v: unknown) => (typeof v === 'string' && v ? v : null);

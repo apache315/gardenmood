@@ -1,7 +1,7 @@
 import type { Post } from './types';
 
 const SITE_TITLE = 'MY FEED // ARCHIVE';
-const SITE_DESCRIPTION = 'Cose che mi hanno cambiato la settimana.';
+const SITE_DESCRIPTION = 'Cose che hanno suscitato il mio interesse.';
 const TITLE_MAX = 60;
 const DESCRIPTION_MAX = 155;
 

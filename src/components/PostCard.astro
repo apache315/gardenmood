@@ -21,6 +21,7 @@ const ART_LABELS: Record<Post['category'], string> = {
   arte: 'VISUAL // ART',
   articoli: 'ESSAY // READ',
   pensieri: 'NOTE // 00',
+  libri: 'BOOK // READ',
 };
 const art = post.imageUrl ?? buildArtworkSVG(post.slug, ART_LABELS[post.category]);
 const linkText = post.title || post.note || 'Apri il post';
@@ -118,7 +119,7 @@ const meta = 'font-mono text-[11px] text-neutral-400';
 }
 
 {
-  post.category === 'film' && (
+  (post.category === 'film' || post.category === 'libri') && (
     <article
       class:list={[base, card, 'p-4', featured && 'md:p-6']}
       data-category={post.category}
@@ -144,7 +145,7 @@ const meta = 'font-mono text-[11px] text-neutral-400';
         <div class="flex min-w-0 flex-col justify-between py-0.5">
           <div>
             <div class="mb-2 flex flex-wrap items-center gap-2">
-              <span class:list={[badge, 'border-border bg-bg-main px-2.5 py-0.5 text-neutral-200']}>Film</span>
+              <span class:list={[badge, 'border-border bg-bg-main px-2.5 py-0.5 text-neutral-200']}>{post.category === 'libri' ? 'Libro' : 'Film'}</span>
               {post.extra && (
                 <span class="rounded-md border border-border bg-bg-main px-2 py-0.5 font-mono text-[11px] font-bold text-accent">
                   {post.extra}

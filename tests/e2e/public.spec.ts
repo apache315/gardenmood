@@ -5,10 +5,10 @@ import { test, expect } from '@playwright/test';
 test.describe('home without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
-  test('renders 6 cards, each with exactly one post link', async ({ page }) => {
+  test('renders 7 cards, each with exactly one post link', async ({ page }) => {
     await page.goto('/');
     const articles = page.locator('article');
-    await expect(articles).toHaveCount(6);
+    await expect(articles).toHaveCount(7);
     for (const article of await articles.all()) {
       await expect(article.locator('a[href^="/p/"]')).toHaveCount(1);
     }
@@ -34,7 +34,7 @@ test.describe('home without JavaScript', () => {
 
   test('pill counts are computed on the server', async ({ page }) => {
     await page.goto('/?c=film');
-    await expect(page.getByRole('link', { name: /^Tutto\b/ })).toHaveText(/Tutto\s*6/);
+    await expect(page.getByRole('link', { name: /^Tutto\b/ })).toHaveText(/Tutto\s*7/);
     await expect(page.getByRole('link', { name: /^Musica\b/ })).toHaveText(/Musica\s*2/);
     await expect(page.getByRole('link', { name: /^Film\b/ })).toHaveText(/Film\s*1/);
   });
@@ -58,7 +58,7 @@ test.describe('home without JavaScript', () => {
 
   test('unknown ?c= falls back to tutto', async ({ page }) => {
     await page.goto('/?c=zzz');
-    await expect(page.locator('article')).toHaveCount(6);
+    await expect(page.locator('article')).toHaveCount(7);
     await expect(page.getByRole('link', { name: /^Tutto\b/ })).toHaveAttribute('aria-current', 'true');
   });
 
@@ -549,5 +549,25 @@ test.describe('launch polish', () => {
     const res = await request.get('/p/non-esiste');
     expect(res.status()).toBe(404);
     expect(res.headers()['cache-control']).toContain('s-maxage=60');
+  });
+});
+
+test.describe('books category', () => {
+  test('the Libri pill filters to the book card, labelled as a book', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: /^Libri\b/ }).click();
+    await expect(page).toHaveURL(/c=libri/);
+    const cards = page.locator('article');
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first()).toContainText('La coscienza di Zeno');
+    await expect(cards.first()).toContainText('Libro');
+  });
+
+  test('a book page shows a generated cover, the author and the Libro badge', async ({ page }) => {
+    await page.goto('/p/la-coscienza-di-zeno');
+    await expect(page.locator('main article h1')).toHaveText('La coscienza di Zeno');
+    await expect(page.locator('main article')).toContainText('Italo Svevo');
+    await expect(page.locator('main article')).toContainText('Libro');
+    await expect(page.locator('main article img').first()).toBeVisible();
   });
 });
