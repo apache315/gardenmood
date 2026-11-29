@@ -1,0 +1,212 @@
+---
+// Owner console. The server renders an empty shell only: no post data, no
+// session. Everything happens in the browser with the anon key + the owner's
+// session, and RLS decides what is allowed. Not linked from any public page.
+import Base from '../layouts/Base.astro';
+import { SITE, siteUrl } from '../lib/site';
+
+export const prerender = false;
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+
+const site = siteUrl(Astro.url.origin);
+
+const label = 'mb-1.5 block font-mono text-[11px] font-semibold tracking-wider text-neutral-300 uppercase';
+const field =
+  'min-h-11 w-full rounded-xl border border-border bg-bg-main px-3.5 py-2 text-base text-white placeholder:text-neutral-500 focus:border-accent focus:outline-none';
+const select = `${field} font-mono text-sm uppercase`;
+const primary =
+  'inline-flex min-h-11 items-center justify-center rounded-full bg-accent px-6 font-display text-sm font-bold tracking-wide text-black transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-50';
+const secondary =
+  'inline-flex min-h-11 items-center justify-center rounded-full border border-border bg-card px-4 font-mono text-xs tracking-wider text-neutral-200 uppercase hover:border-neutral-500 hover:text-white';
+const check = 'inline-flex min-h-11 cursor-pointer items-center gap-2.5 text-sm text-neutral-200';
+const tab =
+  'min-h-11 flex-1 rounded-lg px-3 text-xs font-semibold text-neutral-300 transition-colors hover:text-white aria-selected:bg-card-hover aria-selected:text-white sm:flex-none sm:px-4 sm:text-sm';
+---
+
+<Base title={`Console · ${SITE.name}`} description="Console privata." image={`${site}/og-default.png`} url={`${site}/admin`} noindex>
+  <main id="contenuto" class="mx-auto w-full max-w-3xl flex-1 px-4 pt-6 pb-16 sm:px-6">
+    <div class="mb-6 flex items-center justify-between gap-3">
+      <h1 class="flex items-center gap-3 font-display text-xl font-bold tracking-tight text-white">
+        <span
+          class="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent font-display text-sm font-bold text-black"
+          aria-hidden="true">//</span
+        >
+        Console
+      </h1>
+      <button type="button" data-logout hidden class={secondary}>Esci</button>
+    </div>
+
+    <p data-view="loading" class="font-mono text-xs text-neutral-400">Caricamento…</p>
+    <noscript><p class="text-sm text-neutral-300">La console richiede JavaScript.</p></noscript>
+
+    <!-- Login -->
+    <section data-view="login" hidden aria-labelledby="login-title" class="rounded-2xl border border-border bg-card p-5 sm:p-6">
+      <h2 id="login-title" class="mb-4 font-display text-lg font-bold text-white">Accedi</h2>
+      <!-- method=post: if the script ever fails, the password never ends up in a URL. -->
+      <form data-login-form method="post" class="space-y-4">
+        <div>
+          <label for="login-email" class={label}>Email</label>
+          <input id="login-email" name="email" type="email" required autocomplete="username" autocapitalize="none" spellcheck="false" class={field} />
+        </div>
+        <div>
+          <label for="login-password" class={label}>Password</label>
+          <input id="login-password" name="password" type="password" required autocomplete="current-password" class={field} />
+        </div>
+        <p data-login-error role="alert" class="min-h-5 text-sm font-medium text-red-300"></p>
+        <button type="submit" class:list={[primary, 'w-full sm:w-auto']}>Entra</button>
+      </form>
+    </section>
+
+    <!-- Console -->
+    <div data-view="console" hidden class="space-y-8">
+      <section aria-labelledby="composer-title" class="rounded-2xl border border-border bg-card p-4 sm:p-6">
+        <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h2 id="composer-title" class="font-display text-lg font-bold text-white">Cosa vuoi pubblicare?</h2>
+          <div role="tablist" aria-label="Tipo di post" class="flex rounded-xl border border-border bg-bg-main p-1">
+            <button type="button" role="tab" id="tab-link" aria-controls="panel-link" aria-selected="true" data-tab="link" class={tab}>Incolla Link</button>
+            <button type="button" role="tab" id="tab-file" aria-controls="panel-file" aria-selected="false" tabindex="-1" data-tab="file" class={tab}>Carica File</button>
+            <button type="button" role="tab" id="tab-thought" aria-controls="panel-thought" aria-selected="false" tabindex="-1" data-tab="thought" class={tab}>Pensiero</button>
+          </div>
+        </div>
+
+        <!-- Link -->
+        <div id="panel-link" role="tabpanel" aria-labelledby="tab-link" class="space-y-4">
+          <div>
+            <label for="link-url" class={label}>Link</label>
+            <div class="flex flex-col gap-2 sm:flex-row">
+              <input
+                id="link-url"
+                type="url"
+                inputmode="url"
+                autocomplete="off"
+                autocapitalize="none"
+                spellcheck="false"
+                placeholder="Spotify, YouTube o un articolo"
+                class={field}
+              />
+              <button type="button" data-link-paste class:list={[secondary, 'shrink-0']}>Incolla dagli appunti</button>
+            </div>
+            <p data-link-status aria-live="polite" class="mt-2 min-h-5 font-mono text-xs text-neutral-300"></p>
+          </div>
+
+          <div data-link-details hidden class="space-y-3 rounded-2xl border border-border bg-bg-main p-3 sm:p-4">
+            <div class="flex items-start gap-3">
+              <img data-link-thumb hidden alt="" width="80" height="80" referrerpolicy="no-referrer" class="size-20 shrink-0 rounded-xl border border-border object-cover" />
+              <div class="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-3">
+                <div class="sm:col-span-2">
+                  <label for="link-title" class={label}>Titolo</label>
+                  <input id="link-title" type="text" autocomplete="off" placeholder="Brano, video o articolo" class={field} />
+                </div>
+                <div>
+                  <label for="link-category" class={label}>Categoria</label>
+                  <select id="link-category" class={select}>
+                    <option value="musica">Musica</option>
+                    <option value="film">Film</option>
+                    <option value="articoli">Articoli</option>
+                    <option value="arte">Arte</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label for="link-subtitle" class={label}>Sottotitolo</label>
+                <input id="link-subtitle" type="text" autocomplete="off" placeholder="Artista, canale o fonte" class={field} />
+              </div>
+              <div>
+                <label for="link-extra" class={label}>Extra</label>
+                <input id="link-extra" type="text" autocomplete="off" placeholder="Tag, voto o citazione" class={field} />
+              </div>
+            </div>
+            <div>
+              <label for="link-note" class={label}>Nota</label>
+              <textarea id="link-note" rows="2" placeholder="Il tuo commento (opzionale)" class:list={[field, 'resize-y']}></textarea>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <label class={check}><input type="checkbox" data-pin class="size-5 accent-accent" /> Fissa in alto</label>
+              <div class="flex gap-2">
+                <button type="button" data-link-clear class={secondary}>Annulla</button>
+                <button type="button" data-publish class={primary}>Pubblica</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- File -->
+        <div id="panel-file" role="tabpanel" aria-labelledby="tab-file" hidden class="space-y-4">
+          <div
+            data-dropzone
+            class="rounded-2xl border-2 border-dashed border-border bg-bg-main p-5 text-center transition-colors data-[over]:border-accent data-[over]:bg-card-hover"
+          >
+            <input id="file-input" type="file" accept="image/*" class="sr-only" tabindex="-1" aria-hidden="true" />
+            <img data-file-preview hidden alt="Anteprima dell'immagine scelta" class="mx-auto mb-3 max-h-56 w-auto rounded-xl border border-border object-contain" />
+            <p class="mb-3 text-sm text-neutral-200">Trascina qui un'immagine o incollala con Ctrl+V / Cmd+V</p>
+            <button type="button" data-file-pick class={secondary}>Scegli un'immagine</button>
+            <p data-file-status aria-live="polite" class="mt-2 min-h-5 font-mono text-xs text-neutral-300"></p>
+          </div>
+
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div class="sm:col-span-2">
+              <label for="file-title" class={label}>Titolo</label>
+              <input id="file-title" type="text" autocomplete="off" placeholder="Opera, film o disco" class={field} />
+            </div>
+            <div>
+              <label for="file-category" class={label}>Categoria</label>
+              <select id="file-category" class={select}>
+                <option value="arte">Arte</option>
+                <option value="film">Film</option>
+                <option value="musica">Musica</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label for="file-subtitle" class={label}>Sottotitolo</label>
+              <input id="file-subtitle" type="text" autocomplete="off" placeholder="Autore, regista o artista" class={field} />
+            </div>
+            <div>
+              <label for="file-extra" class={label}>Extra</label>
+              <input id="file-extra" type="text" autocomplete="off" placeholder="Voto, tecnica o anno" class={field} />
+            </div>
+          </div>
+          <div>
+            <label for="file-note" class={label}>Nota</label>
+            <textarea id="file-note" rows="2" placeholder="Perché ti colpisce (opzionale)" class:list={[field, 'resize-y']}></textarea>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <label class={check}><input type="checkbox" data-pin class="size-5 accent-accent" /> Fissa in alto</label>
+            <button type="button" data-publish class={primary}>Carica e pubblica</button>
+          </div>
+        </div>
+
+        <!-- Thought -->
+        <div id="panel-thought" role="tabpanel" aria-labelledby="tab-thought" hidden class="space-y-4">
+          <div>
+            <label for="thought-body" class={label}>Pensiero</label>
+            <textarea id="thought-body" rows="4" placeholder="Un pensiero, una frase di un libro, una riflessione notturna…" class:list={[field, 'resize-y']}></textarea>
+          </div>
+          <div>
+            <label for="thought-tag" class={label}>Tag o contesto</label>
+            <input id="thought-tag" type="text" autocomplete="off" placeholder="#notte, appunto personale" class:list={[field, 'font-mono text-sm']} />
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <label class={check}><input type="checkbox" data-pin class="size-5 accent-accent" /> Fissa in alto</label>
+            <button type="button" data-publish class={primary}>Pubblica</button>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="list-title">
+        <h2 id="list-title" class="mb-3 font-display text-lg font-bold text-white">Ultimi post</h2>
+        <p data-list-status aria-live="polite" class="mb-2 font-mono text-xs text-neutral-400 empty:hidden"></p>
+        <ul data-post-list class="space-y-2"></ul>
+      </section>
+    </div>
+  </main>
+</Base>
+
+<script>
+  import '../scripts/admin';
+</script>

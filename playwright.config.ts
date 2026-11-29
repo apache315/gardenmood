@@ -11,6 +11,12 @@ export default defineConfig({
     command: 'npx astro dev --port 4321 --ignore-lock',
     url: 'http://localhost:4321',
     reuseExistingServer: !process.env.CI,
-    env: { POSTS_SOURCE: 'fixture' },
+    // Fake, non-secret values: every Supabase call in the e2e tests is intercepted.
+    env: {
+      POSTS_SOURCE: 'fixture',
+      PUBLIC_SUPABASE_URL: 'https://example-project.supabase.co',
+      PUBLIC_SUPABASE_ANON_KEY: 'test-anon-key',
+      PUBLIC_SITE_URL: 'http://localhost:4321',
+    },
   },
 });
