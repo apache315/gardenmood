@@ -1,0 +1,177 @@
+---
+import Base from '../../layouts/Base.astro';
+import Header from '../../components/Header.astro';
+import Footer from '../../components/Footer.astro';
+import EmbedLoader from '../../components/EmbedLoader.astro';
+import NotFound from '../404.astro';
+import { getPostsSource } from '../../lib/posts';
+import { postOgMeta } from '../../lib/og';
+import { embedFor } from '../../lib/embeds';
+import { formatPostDate } from '../../lib/dates';
+import { buildArtworkSVG, buildPosterSVG } from '../../lib/artwork';
+import { SITE, siteUrl } from '../../lib/site';
+import type { Post } from '../../lib/types';
+
+// Invalid slugs never reach the source: getPostBySlug answers null for them.
+const slug = Astro.params.slug ?? '';
+
+let post: Post | null = null;
+let failed = false;
+try {
+  post = await getPostsSource().getPostBySlug(slug);
+} catch (error) {
+  console.error('Post page: getPostBySlug failed', error);
+  failed = true;
+}
+
+if (failed) {
+  Astro.response.status = 503;
+  Astro.response.headers.set('Cache-Control', 'no-store');
+} else if (post) {
+  Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=600');
+} else {
+  Astro.response.status = 404;
+}
+
+const ART_LABELS: Record<Post['category'], string> = {
+  musica: 'SOUND // 01',
+  film: 'CINEMA // 35MM',
+  arte: 'VISUAL // ART',
+  articoli: 'ESSAY // READ',
+  pensieri: 'NOTE // 00',
+};
+const CATEGORY_NAMES: Record<Post['category'], string> = {
+  musica: 'Musica',
+  film: 'Film',
+  arte: 'Arte',
+  articoli: 'Articolo',
+  pensieri: 'Pensiero',
+};
+
+const site = siteUrl(Astro.url.origin);
+const og = post ? postOgMeta(post, site) : null;
+const embed = post ? embedFor(post) : null;
+const heading = post ? post.title.trim() || og!.title : '';
+const date = post ? formatPostDate(post.createdAt, new Date()) : '';
+const sourceUrl = post?.url && /^https?:\/\//i.test(post.url) ? post.url : null;
+const isFilm = post?.category === 'film';
+const art = post
+  ? (post.imageUrl ??
+    (isFilm ? buildPosterSVG(post.title, post.subtitle) : buildArtworkSVG(post.slug, ART_LABELS[post.category])))
+  : '';
+
+const badge = 'font-mono text-[10px] font-semibold uppercase tracking-wider rounded-full border px-2.5 py-0.5';
+const action =
+  'inline-flex min-h-11 items-center gap-1.5 rounded-full px-5 text-xs font-bold tracking-wider uppercase';
+---
+
+{
+  failed ? (
+    <Base
+      title={`Archivio non disponibile · ${SITE.name}`}
+      description={SITE.manifesto}
+      image={`${site}/og-default.png`}
+      url={`${site}${Astro.url.pathname}`}
+      noindex
+    >
+      <Header />
+      <main id="contenuto" class="mx-auto flex w-full max-w-3xl flex-1 flex-col items-start justify-center px-4 py-16 sm:px-6">
+        <h1 class="mb-3 font-display text-3xl font-bold text-white">Non riesco a caricare questo post.</h1>
+        <p class="mb-6 text-base text-neutral-300">Riprova tra poco.</p>
+        <a href="/" class:list={[action, 'bg-accent text-black']}>Torna all'archivio</a>
+      </main>
+      <Footer />
+    </Base>
+  ) : post && og ? (
+    <Base title={og.title} description={og.description} image={og.image} url={og.url} ogType="article">
+      <Header />
+      <main id="contenuto" class="mx-auto w-full max-w-3xl flex-1 px-4 pt-4 pb-10 sm:px-6">
+        <a
+          href="/"
+          class="mb-4 inline-flex min-h-11 items-center font-mono text-xs text-neutral-300 hover:text-accent"
+        >
+          ← Tutto l'archivio
+        </a>
+
+        <article class="rounded-2xl border border-border bg-card p-4 sm:p-6">
+          <div class="mb-5">
+            {embed ? (
+              <EmbedLoader
+                kind={embed.kind}
+                src={embed.src}
+                cover={art}
+                height={embed.height}
+                title={heading}
+                href={post.url}
+              />
+            ) : (
+              <img
+                src={art}
+                alt={post.imageUrl ? heading : ''}
+                width={isFilm ? 300 : 400}
+                height={isFilm ? 450 : 400}
+                decoding="async"
+                class:list={[
+                  'mx-auto block h-auto rounded-xl border border-border bg-bg-main object-contain',
+                  isFilm ? 'max-h-[28rem] w-auto' : 'max-h-[30rem] w-full',
+                ]}
+              />
+            )}
+          </div>
+
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <span
+              class:list={[
+                badge,
+                post.category === 'musica'
+                  ? 'border-spotify/30 bg-spotify/10 text-spotify'
+                  : 'border-border bg-bg-main text-neutral-200',
+              ]}
+            >
+              {post.category === 'musica' && '● '}{CATEGORY_NAMES[post.category]}
+            </span>
+            <time datetime={post.createdAt} class="font-mono text-[11px] text-neutral-400">{date}</time>
+          </div>
+
+          <h1 class="font-display text-2xl leading-tight font-bold break-words text-white sm:text-3xl">{heading}</h1>
+          {post.subtitle && <p class="mt-2 text-sm font-semibold text-neutral-300">{post.subtitle}</p>}
+          {
+            post.extra && (
+              <p class="mt-3 inline-block rounded-lg border border-border bg-bg-main px-3 py-1 font-mono text-xs break-words text-neutral-200">
+                {post.extra}
+              </p>
+            )
+          }
+          {post.note && <p class="mt-4 text-base leading-relaxed whitespace-pre-line text-neutral-200">{post.note}</p>}
+
+          <div class="mt-6 flex flex-wrap items-center gap-3 border-t border-border pt-5">
+            {
+              sourceUrl && (
+                <a href={sourceUrl} target="_blank" rel="noopener noreferrer" class:list={[action, 'bg-accent text-black']}>
+                  Apri fonte originale ↗
+                </a>
+              )
+            }
+            <button
+              type="button"
+              hidden
+              data-share
+              data-share-title={heading}
+              data-share-url={og.url}
+              class:list={[action, 'border border-border bg-bg-main text-white hover:border-accent hover:text-accent']}
+            >
+              Condividi
+            </button>
+          </div>
+        </article>
+      </main>
+      <Footer />
+    </Base>
+  ) : (
+    <NotFound />
+  )
+}
+
+<script>
+  import '../../scripts/post';
+</script>

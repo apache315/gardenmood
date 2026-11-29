@@ -1,0 +1,85 @@
+---
+// Click-to-load player. The server renders a cover and a button only: no
+// iframe (and so no request to Spotify/YouTube) until the person asks for it.
+// Without JavaScript the button stays hidden and an external link is shown.
+interface Props {
+  kind: 'spotify' | 'youtube';
+  /** Validated iframe URL from `embedFor`. */
+  src: string;
+  cover: string | null;
+  height: number;
+  title: string;
+  /** The post's original link, offered as the no-JS fallback. */
+  href?: string | null;
+}
+
+const { kind, src, cover, height, title, href = null } = Astro.props;
+const label = kind === 'spotify' ? 'Spotify' : 'YouTube';
+const fallback = href && /^https?:\/\//i.test(href) ? href : null;
+// Spotify has a fixed player height; YouTube is always 16:9. box-content keeps
+// the border outside that height: Spotify switches to its cramped compact
+// layout (and shows white) when the iframe is even 2px short of 152.
+const frame = kind === 'spotify' ? `height:${height}px` : undefined;
+---
+
+<div
+  data-embed-loader
+  data-embed-kind={kind}
+  data-embed-src={src}
+  data-embed-height={height}
+  data-embed-title={`${label}: ${title}`}
+  class:list={[
+    'relative overflow-hidden rounded-2xl border border-border bg-bg-main',
+    kind === 'youtube' ? 'aspect-video' : 'box-content',
+  ]}
+  style={frame}
+>
+  {cover && <img src={cover} alt="" class="absolute inset-0 size-full object-cover opacity-35" />}
+  <div class="absolute inset-0 bg-gradient-to-t from-bg-main/90 via-bg-main/40 to-transparent" aria-hidden="true"></div>
+  <div class="relative flex size-full flex-col items-center justify-center gap-3 p-4 text-center">
+    <button
+      type="button"
+      hidden
+      data-embed-load
+      class="inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-5 text-xs font-bold tracking-wider text-black uppercase"
+    >
+      <span aria-hidden="true">▶</span>
+      Carica il player
+    </button>
+    {
+      fallback && (
+        <a
+          href={fallback}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-embed-fallback
+          class="inline-flex min-h-11 items-center rounded-full bg-accent px-5 text-xs font-bold tracking-wider text-black uppercase"
+        >
+          Apri su {label} ↗
+        </a>
+      )
+    }
+    <p class="font-mono text-[11px] text-neutral-300">Il player di {label} si carica solo se lo premi.</p>
+  </div>
+</div>
+
+<script>
+  import { buildIframe, readEmbed } from '../scripts/embed-iframe';
+
+  for (const loader of document.querySelectorAll<HTMLElement>('[data-embed-loader]')) {
+    const button = loader.querySelector<HTMLButtonElement>('[data-embed-load]');
+    const embed = readEmbed(loader);
+    if (!button || !embed) continue;
+
+    // JavaScript is running: the button works, the external link is not needed.
+    button.hidden = false;
+    loader.querySelector<HTMLElement>('[data-embed-fallback]')?.setAttribute('hidden', '');
+
+    button.addEventListener('click', () => {
+      const iframe = buildIframe(embed, loader.dataset.embedTitle ?? '', embed.height);
+      iframe.className = 'absolute inset-0 block size-full border-0';
+      loader.replaceChildren(iframe);
+      iframe.focus();
+    });
+  }
+</script>

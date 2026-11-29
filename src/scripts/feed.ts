@@ -1,6 +1,8 @@
 // Progressive enhancement for the home feed: reveals the search box and
-// hides already-rendered cards that do not match. Without JS the server
-// HTML is complete and the search box simply stays hidden.
+// hides already-rendered cards that do not match, and drives the mini-player.
+// Without JS the server HTML is complete; search and play stay hidden.
+
+import { buildIframe, readEmbed } from './embed-iframe';
 
 const box = document.querySelector<HTMLElement>('[data-search]');
 const input = box?.querySelector<HTMLInputElement>('input');
@@ -25,4 +27,88 @@ if (box && input && cards.length > 0) {
   input.addEventListener('input', () => applySearch(input.value));
   // Browsers may restore a previous query on back navigation.
   if (input.value) applySearch(input.value);
+}
+
+// --- Mini-player -------------------------------------------------------------
+// Play buttons are rendered hidden: with JS off they would do nothing. They
+// live next to the card's title link (never inside it), so a press cannot
+// navigate to the post page.
+
+const BAR_MAX_HEIGHT = 152;
+const bar = document.querySelector<HTMLElement>('[data-mini-player]');
+const slot = bar?.querySelector<HTMLElement>('[data-player-slot]');
+const closeButton = bar?.querySelector<HTMLButtonElement>('[data-player-close]');
+const playButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-play]'));
+let playing: HTMLButtonElement | null = null;
+
+const barObserver = new ResizeObserver(() => padBody());
+
+// Keeps the last card from hiding behind the bar while it is open.
+function padBody(): void {
+  document.body.style.paddingBottom = bar ? `${bar.offsetHeight}px` : '';
+}
+
+function setPlaying(button: HTMLButtonElement | null): void {
+  if (playing) {
+    playing.setAttribute('aria-pressed', 'false');
+    playing.closest('article')?.classList.remove('ring-2', 'ring-accent/60');
+  }
+  playing = button;
+  if (button) {
+    button.setAttribute('aria-pressed', 'true');
+    button.closest('article')?.classList.add('ring-2', 'ring-accent/60');
+  }
+}
+
+function openPlayer(button: HTMLButtonElement): void {
+  const embed = readEmbed(button);
+  if (!bar || !slot || !embed) return;
+
+  const title = button.dataset.postTitle ?? '';
+  const iframe = buildIframe(embed, title, Math.min(embed.height, BAR_MAX_HEIGHT));
+  if (embed.kind === 'youtube') {
+    // Keep 16:9 at the bar height; never wider than the bar.
+    iframe.removeAttribute('width');
+    iframe.style.width = `${Math.round((BAR_MAX_HEIGHT * 16) / 9)}px`;
+    iframe.style.maxWidth = '100%';
+  }
+  slot.replaceChildren(iframe);
+
+  setPlaying(button);
+  bar.removeAttribute('inert');
+  bar.setAttribute('aria-hidden', 'false');
+  bar.setAttribute('data-open', '');
+  barObserver.observe(bar);
+  padBody();
+}
+
+function closePlayer(): void {
+  if (!bar || !slot || !bar.hasAttribute('data-open')) return;
+  const opener = playing;
+  // Do not leave focus inside a bar that is about to become inert.
+  if (bar.contains(document.activeElement)) opener?.focus();
+  slot.replaceChildren();
+  barObserver.disconnect();
+  bar.removeAttribute('data-open');
+  bar.setAttribute('aria-hidden', 'true');
+  bar.setAttribute('inert', '');
+  document.body.style.paddingBottom = '';
+  setPlaying(null);
+}
+
+if (bar && slot && closeButton && playButtons.length > 0) {
+  for (const button of playButtons) button.hidden = false;
+
+  document.addEventListener('click', (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('[data-play]');
+    if (!button) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (button === playing) closePlayer();
+    else openPlayer(button);
+  });
+  closeButton.addEventListener('click', closePlayer);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closePlayer();
+  });
 }

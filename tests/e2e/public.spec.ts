@@ -162,3 +162,310 @@ test.describe('HTTP behaviour', () => {
     expect(response.status()).toBe(404);
   });
 });
+
+// --- Single post page and click-to-load player (Task 5) ---------------------
+
+const NIGHTS = '/p/nights-frank-ocean';
+const SPOTIFY_IFRAME = 'iframe[src*="open.spotify.com/embed/track/7eqoqGkKwgOaWNNHx90uEZ"]';
+
+test.describe('post page without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('is complete from server HTML: one h1, article OG tags, no iframe', async ({ page, request }) => {
+    await page.goto(NIGHTS);
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(page.locator('h1')).toHaveText('Nights');
+    await expect(page.locator('head meta[property="og:title"]')).toHaveAttribute('content', 'Nights');
+    const ogUrl = await page.locator('head meta[property="og:url"]').getAttribute('content');
+    expect(ogUrl).toMatch(/^https?:\/\/.+\/p\/nights-frank-ocean$/);
+    await expect(page.locator('head meta[property="og:type"]')).toHaveAttribute('content', 'article');
+    expect(await page.locator('head meta[property="og:image"]').getAttribute('content')).toMatch(/^https?:\/\/[^/]+\/.+/);
+
+    const html = await (await request.get(NIGHTS)).text();
+    expect(html).not.toContain('<iframe');
+    await expect(page.locator('iframe')).toHaveCount(0);
+  });
+
+  test('shows the metadata of the post and a safe link to the source', async ({ page }) => {
+    await page.goto(NIGHTS);
+    await expect(page.getByText('Frank Ocean · Blonde')).toBeVisible();
+    await expect(page.getByText('R&B / ALTERNATIVE')).toBeVisible();
+    await expect(page.getByText(/Quel beat switch/)).toBeVisible();
+    await expect(page.locator('main time')).toHaveAttribute('datetime', '2026-11-24T20:30:00.000Z');
+    const source = page.getByRole('link', { name: /Apri fonte originale/ });
+    await expect(source).toHaveAttribute('href', 'https://open.spotify.com/track/7eqoqGkKwgOaWNNHx90uEZ');
+    await expect(source).toHaveAttribute('target', '_blank');
+    expect(await source.getAttribute('rel')).toContain('noopener');
+    await expect(page.getByRole('link', { name: /Tutto l'archivio/ })).toHaveAttribute('href', '/');
+  });
+
+  test('offers an external "Apri su Spotify" link instead of a dead player button', async ({ page }) => {
+    await page.goto(NIGHTS);
+    const fallback = page.getByRole('link', { name: /Apri su Spotify/ });
+    await expect(fallback).toBeVisible();
+    await expect(fallback).toHaveAttribute('href', 'https://open.spotify.com/track/7eqoqGkKwgOaWNNHx90uEZ');
+    await expect(fallback).toHaveAttribute('target', '_blank');
+    expect(await fallback.getAttribute('rel')).toContain('noopener');
+    await expect(page.getByRole('button', { name: 'Carica il player' })).toBeHidden();
+  });
+
+  test('the share button stays hidden', async ({ page }) => {
+    await page.goto(NIGHTS);
+    await expect(page.getByRole('button', { name: 'Condividi' })).toBeHidden();
+    await expect(page.locator('[data-share]')).toBeHidden();
+  });
+
+  test('a post without title uses the start of its note as h1 and og:title', async ({ page }) => {
+    await page.goto('/p/il-gusto-personale');
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(page.locator('h1')).toContainText('Il gusto personale non è accumulare roba a caso');
+    await expect(page.locator('head meta[property="og:title"]')).toHaveAttribute(
+      'content',
+      'Il gusto personale non è accumulare roba a caso: è saper ta…',
+    );
+  });
+
+  test('a post without embed or url shows no player UI and no source link', async ({ page }) => {
+    await page.goto('/p/il-gusto-personale');
+    await expect(page.locator('iframe')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /Apri fonte originale/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /Apri su / })).toHaveCount(0);
+  });
+
+  test('home play buttons stay hidden', async ({ page }) => {
+    await page.goto('/');
+    expect(await page.locator('[data-play]').count()).toBeGreaterThan(0);
+    for (const button of await page.locator('[data-play]').all()) await expect(button).toBeHidden();
+  });
+
+  test('the mini-player is closed and inert in the HTML', async ({ page }) => {
+    await page.goto('/');
+    const player = page.locator('[data-mini-player]');
+    await expect(player).toHaveAttribute('aria-hidden', 'true');
+    await expect(player).toHaveAttribute('inert', '');
+    await expect(player.locator('iframe')).toHaveCount(0);
+  });
+});
+
+test.describe('post page with JavaScript', () => {
+  test('click-to-load injects the Spotify iframe only on demand', async ({ page }) => {
+    await page.goto(NIGHTS);
+    await expect(page.locator('iframe')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /Apri su Spotify/ })).toBeHidden();
+
+    const load = page.getByRole('button', { name: 'Carica il player' });
+    const box = await load.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    await load.click();
+
+    const iframe = page.locator(SPOTIFY_IFRAME);
+    await expect(iframe).toBeVisible();
+    // Spotify drops to a cramped layout when the iframe is shorter than 152px.
+    expect((await iframe.boundingBox())!.height).toBeGreaterThanOrEqual(152);
+    await expect(iframe).toHaveAttribute('loading', 'lazy');
+    await expect(iframe).toHaveAttribute('title', /Nights/);
+    await expect(iframe).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    expect(await iframe.getAttribute('allow')).toContain('encrypted-media');
+    await expect(load).toHaveCount(0);
+  });
+
+  test('has exactly one h1, a back link and cache headers', async ({ page, request }) => {
+    await page.goto(NIGHTS);
+    // `main h1`: the Astro dev toolbar (JS on) carries its own headings in shadow DOM.
+    await expect(page.locator('main h1')).toHaveCount(1);
+    await page.getByRole('link', { name: /Tutto l'archivio/ }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    const response = await request.get(NIGHTS);
+    expect(response.status()).toBe(200);
+    expect(response.headers()['cache-control']).toContain('s-maxage=60');
+  });
+
+  test('the share button is visible', async ({ page }) => {
+    await page.goto(NIGHTS);
+    await expect(page.getByRole('button', { name: 'Condividi' })).toBeVisible();
+  });
+
+  test('share uses the native sheet when available and stays silent on cancel', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __shared: unknown[]; __mode: string };
+      w.__shared = [];
+      w.__mode = 'ok';
+      Object.defineProperty(navigator, 'share', {
+        configurable: true,
+        value: (data: unknown) => {
+          w.__shared.push(data);
+          return w.__mode === 'cancel'
+            ? Promise.reject(new DOMException('cancelled', 'AbortError'))
+            : Promise.resolve();
+        },
+      });
+    });
+    await page.goto(NIGHTS);
+    const button = page.getByRole('button', { name: 'Condividi' });
+    await button.click();
+    const shared = (await page.evaluate(() => (window as unknown as { __shared: unknown[] }).__shared)) as {
+      title: string;
+      url: string;
+    }[];
+    expect(shared).toHaveLength(1);
+    expect(shared[0].title).toBe('Nights');
+    expect(shared[0].url).toMatch(/\/p\/nights-frank-ocean$/);
+    await expect(page.locator('#toast')).not.toHaveAttribute('data-open', /.*/);
+
+    await page.evaluate(() => ((window as unknown as { __mode: string }).__mode = 'cancel'));
+    await button.click();
+    await expect(page.locator('#toast')).not.toHaveAttribute('data-open', /.*/);
+    await expect(page.locator('[data-toast-text]')).toHaveText('');
+  });
+
+  test('without native share it copies the link and announces it, then fades out', async ({ page, context, browserName }) => {
+    test.skip(browserName !== 'chromium', 'clipboard permissions are chromium-only');
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.addInitScript(() => Object.defineProperty(navigator, 'share', { configurable: true, value: undefined }));
+    await page.goto(NIGHTS);
+    await page.getByRole('button', { name: 'Condividi' }).click();
+    await expect(page.locator('#toast')).toHaveAttribute('data-open', '');
+    await expect(page.locator('#toast')).toHaveText('Link copiato');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/\/p\/nights-frank-ocean$/);
+    await expect(page.locator('#toast')).not.toHaveAttribute('data-open', /.*/, { timeout: 6000 });
+  });
+
+  test('when copying fails it tells the person to copy from the address bar', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: () => Promise.reject(new Error('denied')) },
+      });
+    });
+    await page.goto(NIGHTS);
+    await page.getByRole('button', { name: 'Condividi' }).click();
+    await expect(page.locator('#toast')).toHaveAttribute('data-open', '');
+    await expect(page.locator('#toast')).toContainText('Copia il link dalla barra');
+  });
+
+  test('no interactive element is nested in a link', async ({ page }) => {
+    await page.goto(NIGHTS);
+    await expect(page.locator('a a, a button')).toHaveCount(0);
+  });
+});
+
+test.describe('unknown posts', () => {
+  for (const path of ['/p/non-esiste', '/p/Not%20A%20Slug', '/p/-bad-', '/p/UPPER']) {
+    test(`${path} is a styled 404 with a link home`, async ({ page }) => {
+      const response = await page.goto(path);
+      expect(response!.status()).toBe(404);
+      await expect(page.locator('main h1')).toHaveCount(1);
+      await expect(page.getByRole('link', { name: /Torna all'archivio/ })).toHaveAttribute('href', '/');
+      await expect(page.locator('head meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+      await expect(page.locator('iframe')).toHaveCount(0);
+    });
+  }
+});
+
+test.describe('mini-player on the home', () => {
+  const nightsCard = (page: import('@playwright/test').Page) =>
+    page.locator('article', { has: page.locator('a[href="/p/nights-frank-ocean"]') });
+
+  test('only music cards with a valid embed get a play button', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('[data-play]')).toHaveCount(1);
+    await expect(nightsCard(page).locator('[data-play]')).toHaveCount(1);
+  });
+
+  test('is closed at load: off-screen state is hidden from assistive tech', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('region', { name: 'Player' })).toHaveCount(0);
+    await expect(page.locator('[data-mini-player]')).toHaveAttribute('aria-hidden', 'true');
+    await expect(page.locator('[data-mini-player]')).toHaveAttribute('inert', '');
+  });
+
+  test('play opens the bar with the iframe, keeps the URL, pads the body; Esc closes it', async ({ page }) => {
+    await page.goto('/');
+    const card = nightsCard(page);
+    const play = card.getByRole('button', { name: 'Riproduci Nights' });
+    await play.scrollIntoViewIfNeeded();
+    await expect(play).toBeVisible();
+    expect((await play.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+    await expect(play).toHaveAttribute('aria-pressed', 'false');
+
+    // The button must be on top of the card's stretched link, not under it.
+    const topmost = await play.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return hit === el || el.contains(hit);
+    });
+    expect(topmost).toBe(true);
+
+    await play.click();
+    await expect(page).toHaveURL(/\/$/);
+
+    const player = page.getByRole('region', { name: 'Player' });
+    await expect(player).toBeVisible();
+    await expect(player.locator(SPOTIFY_IFRAME)).toBeVisible();
+    await expect(player.locator('iframe')).toHaveAttribute('height', '152');
+    await expect(play).toHaveAttribute('aria-pressed', 'true');
+
+    // Bar sits inside the viewport at the bottom, and the page gets room for it.
+    await expect.poll(async () => {
+      const box = await player.boundingBox();
+      const viewport = page.viewportSize()!;
+      return Math.abs(box!.y + box!.height - viewport.height) < 1;
+    }).toBe(true);
+    const barHeight = (await player.boundingBox())!.height;
+    const padding = await page.evaluate(() => parseFloat(getComputedStyle(document.body).paddingBottom));
+    expect(padding).toBeGreaterThanOrEqual(barHeight - 1);
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator('iframe')).toHaveCount(0);
+    await expect(page.locator('[data-mini-player]')).toHaveAttribute('aria-hidden', 'true');
+    await expect(play).toHaveAttribute('aria-pressed', 'false');
+    expect(await page.evaluate(() => parseFloat(getComputedStyle(document.body).paddingBottom))).toBe(0);
+  });
+
+  test('the close button empties the player and has a 44px target', async ({ page }) => {
+    await page.goto('/');
+    await nightsCard(page).getByRole('button', { name: 'Riproduci Nights' }).click();
+    const player = page.getByRole('region', { name: 'Player' });
+    await expect(player.locator('iframe')).toHaveCount(1);
+    const close = player.getByRole('button', { name: 'Chiudi player' });
+    const box = (await close.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    await close.click();
+    await expect(page.locator('iframe')).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Player' })).toHaveCount(0);
+  });
+
+  test('pressing play on the playing card again closes the player', async ({ page }) => {
+    await page.goto('/');
+    const play = nightsCard(page).getByRole('button', { name: 'Riproduci Nights' });
+    await play.click();
+    await expect(page.locator('iframe')).toHaveCount(1);
+    await play.click();
+    await expect(page.locator('iframe')).toHaveCount(0);
+  });
+});
+
+test.describe('interactive elements are never nested in links', () => {
+  test('home', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('[data-play]:visible')).toHaveCount(1);
+    await expect(page.locator('a a, a button')).toHaveCount(0);
+  });
+
+  test('every home article keeps exactly one post link', async ({ page }) => {
+    await page.goto('/');
+    for (const article of await page.locator('article').all()) {
+      await expect(article.locator('a[href^="/p/"]')).toHaveCount(1);
+    }
+  });
+});
+
+test.describe('privacy line', () => {
+  test('the footer states when embeds load', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByText('Nessun cookie di tracciamento. Gli embed Spotify e YouTube si caricano solo se premi play.')).toBeVisible();
+  });
+});
