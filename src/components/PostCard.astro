@@ -2,6 +2,7 @@
 import type { Post } from '../lib/types';
 import { formatPostDate } from '../lib/dates';
 import { buildArtworkSVG, buildPosterSVG } from '../lib/artwork';
+import { embedFor } from '../lib/embeds';
 
 interface Props {
   post: Post;
@@ -23,6 +24,7 @@ const ART_LABELS: Record<Post['category'], string> = {
 };
 const art = post.imageUrl ?? buildArtworkSVG(post.slug, ART_LABELS[post.category]);
 const linkText = post.title || post.note || 'Apri il post';
+const embed = embedFor(post);
 
 // The title link stretches over the whole card (::after), so the card is one
 // keyboard stop. Later interactive elements (play button) sit above with z-10.
@@ -46,7 +48,7 @@ const meta = 'font-mono text-[11px] text-neutral-400';
       data-search-text={searchText}
     >
       <div class:list={['flex gap-4 sm:block', featured && 'md:flex md:gap-6']}>
-        {/* Cover: relative so the Task 5 play button can be placed absolutely. */}
+        {/* Cover: relative so the play button can sit over it, above the stretched link. */}
         <div
           class:list={[
             'relative size-24 shrink-0 overflow-hidden rounded-xl border border-border bg-bg-main sm:mb-3.5 sm:aspect-square sm:size-auto sm:w-full',
@@ -71,6 +73,22 @@ const meta = 'font-mono text-[11px] text-neutral-400';
           >
             ● Musica
           </span>
+          {embed && (
+            <button
+              type="button"
+              hidden
+              data-play
+              aria-pressed="false"
+              aria-label={`Riproduci ${linkText}`}
+              data-post-title={linkText}
+              data-embed-kind={embed.kind}
+              data-embed-src={embed.src}
+              data-embed-height={embed.height}
+              class="absolute right-1.5 bottom-1.5 z-10 inline-flex size-11 items-center justify-center rounded-full bg-accent pl-0.5 text-sm text-black shadow-lg transition-transform hover:scale-105 active:scale-95 aria-pressed:bg-white"
+            >
+              <span aria-hidden="true">▶</span>
+            </button>
+          )}
         </div>
         <div class="min-w-0 flex-1">
           <span class:list={[badge, 'mb-2 inline-flex border-spotify/30 bg-spotify/10 px-2 py-0.5 text-spotify sm:hidden']}>

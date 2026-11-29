@@ -5,6 +5,7 @@ import Intro from '../components/Intro.astro';
 import FilterBar, { type Filter } from '../components/FilterBar.astro';
 import PostCard from '../components/PostCard.astro';
 import Footer from '../components/Footer.astro';
+import MiniPlayer from '../components/MiniPlayer.astro';
 import { getPostsSource } from '../lib/posts';
 import { SITE, siteUrl } from '../lib/site';
 import type { Category, Post } from '../lib/types';
@@ -92,6 +93,7 @@ const canonical = active === 'tutto' ? `${site}/` : `${site}/?c=${active}`;
   </main>
 
   <Footer />
+  <MiniPlayer />
 </Base>
 
 <script>
