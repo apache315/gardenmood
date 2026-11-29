@@ -80,13 +80,29 @@ function openPlayer(button: HTMLButtonElement): void {
   bar.setAttribute('data-open', '');
   barObserver.observe(bar);
   padBody();
+  // The bar is the last thing in the DOM: bring keyboard focus to it. The close
+  // button, not the iframe: Esc keydowns do not leave a cross-origin iframe, so
+  // from here Esc still works and Tab goes straight to the player.
+  closeButton?.focus();
+}
+
+// Where focus goes when the bar closes: the card that opened it, or, if that
+// card is hidden (e.g. filtered out by the search), the search box, else <main>.
+function focusAfterClose(opener: HTMLButtonElement | null): void {
+  if (opener && opener.offsetParent !== null) return opener.focus();
+  if (input && box && !box.hidden) return input.focus();
+  const main = document.querySelector<HTMLElement>('main');
+  if (main) {
+    main.tabIndex = -1;
+    main.focus({ preventScroll: true });
+  }
 }
 
 function closePlayer(): void {
   if (!bar || !slot || !bar.hasAttribute('data-open')) return;
   const opener = playing;
   // Do not leave focus inside a bar that is about to become inert.
-  if (bar.contains(document.activeElement)) opener?.focus();
+  const refocus = bar.contains(document.activeElement);
   slot.replaceChildren();
   barObserver.disconnect();
   bar.removeAttribute('data-open');
@@ -94,6 +110,7 @@ function closePlayer(): void {
   bar.setAttribute('inert', '');
   document.body.style.paddingBottom = '';
   setPlaying(null);
+  if (refocus) focusAfterClose(opener);
 }
 
 if (bar && slot && closeButton && playButtons.length > 0) {

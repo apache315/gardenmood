@@ -1,17 +1,13 @@
 // Builds the player iframe for the click-to-load embed and the mini-player.
-// Pages only ship validated URLs (src/lib/embeds.ts); the host check here is
-// a second guard in case the markup was altered before the script ran.
+// Pages only ship validated URLs (src/lib/embeds.ts); the same validator runs
+// here in case the markup was altered before the script ran.
 import type { Embed } from '../lib/embeds';
-import { playerSrc } from '../lib/embeds';
-
-const ALLOWED_PREFIXES = ['https://open.spotify.com/embed/', 'https://www.youtube-nocookie.com/embed/'];
+import { clampEmbedHeight, isAllowedEmbedSrc, playerSrc } from '../lib/embeds';
 
 export function readEmbed(el: HTMLElement): Embed | null {
   const { embedKind: kind, embedSrc: src, embedHeight } = el.dataset;
-  const height = Number(embedHeight);
-  if ((kind !== 'spotify' && kind !== 'youtube') || !src || !Number.isFinite(height) || height <= 0) return null;
-  if (!ALLOWED_PREFIXES.some((prefix) => src.startsWith(prefix))) return null;
-  return { kind, src, height };
+  if ((kind !== 'spotify' && kind !== 'youtube') || !src || !isAllowedEmbedSrc(kind, src)) return null;
+  return { kind, src, height: clampEmbedHeight(kind, Number(embedHeight)) };
 }
 
 /** YouTube autoplays only where a tap is not the only way to start media. */
