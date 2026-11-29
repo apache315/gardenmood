@@ -166,6 +166,8 @@ test.describe('HTTP behaviour', () => {
 // --- Single post page and click-to-load player (Task 5) ---------------------
 
 const NIGHTS = '/p/nights-frank-ocean';
+const THOUGHT_NOTE =
+  'Il gusto personale non è accumulare roba a caso: è saper tagliare il 95% del rumore di fondo e tenere solo ciò che ti fa venire voglia di creare qualcosa di tuo.';
 const SPOTIFY_IFRAME = 'iframe[src*="open.spotify.com/embed/track/7eqoqGkKwgOaWNNHx90uEZ"]';
 
 test.describe('post page without JavaScript', () => {
@@ -207,6 +209,8 @@ test.describe('post page without JavaScript', () => {
     await expect(fallback).toHaveAttribute('target', '_blank');
     expect(await fallback.getAttribute('rel')).toContain('noopener');
     await expect(page.getByRole('button', { name: 'Carica il player' })).toBeHidden();
+    // The "press to load" hint describes a button that is not there without JS.
+    await expect(page.getByText(/si carica solo se lo premi/)).toBeHidden();
   });
 
   test('the share button stays hidden', async ({ page }) => {
@@ -215,10 +219,11 @@ test.describe('post page without JavaScript', () => {
     await expect(page.locator('[data-share]')).toBeHidden();
   });
 
-  test('a post without title uses the start of its note as h1 and og:title', async ({ page }) => {
+  test('a short thought without title: the full note is the h1, shown once; og:title is the excerpt', async ({ page }) => {
     await page.goto('/p/il-gusto-personale');
     await expect(page.locator('h1')).toHaveCount(1);
-    await expect(page.locator('h1')).toContainText('Il gusto personale non è accumulare roba a caso');
+    await expect(page.locator('h1')).toHaveText(THOUGHT_NOTE);
+    await expect(page.locator('body').getByText(THOUGHT_NOTE, { exact: true })).toHaveCount(1);
     await expect(page.locator('head meta[property="og:title"]')).toHaveAttribute(
       'content',
       'Il gusto personale non è accumulare roba a caso: è saper ta…',
@@ -252,6 +257,7 @@ test.describe('post page with JavaScript', () => {
     await page.goto(NIGHTS);
     await expect(page.locator('iframe')).toHaveCount(0);
     await expect(page.getByRole('link', { name: /Apri su Spotify/ })).toBeHidden();
+    await expect(page.getByText(/si carica solo se lo premi/)).toBeVisible();
 
     const load = page.getByRole('button', { name: 'Carica il player' });
     const box = await load.boundingBox();
@@ -315,6 +321,30 @@ test.describe('post page with JavaScript', () => {
 
     await page.evaluate(() => ((window as unknown as { __mode: string }).__mode = 'cancel'));
     await button.click();
+    await expect(page.locator('#toast')).not.toHaveAttribute('data-open', /.*/);
+    await expect(page.locator('[data-toast-text]')).toHaveText('');
+  });
+
+  test('a second tap while the share sheet is open does nothing', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __calls: number };
+      w.__calls = 0;
+      Object.defineProperty(navigator, 'share', {
+        configurable: true,
+        // Like a real sheet: a second call while one is open rejects with InvalidStateError.
+        value: () => {
+          w.__calls++;
+          return w.__calls > 1
+            ? Promise.reject(new DOMException('already open', 'InvalidStateError'))
+            : new Promise(() => {});
+        },
+      });
+    });
+    await page.goto(NIGHTS);
+    const button = page.getByRole('button', { name: 'Condividi' });
+    await button.click();
+    await button.click();
+    expect(await page.evaluate(() => (window as unknown as { __calls: number }).__calls)).toBe(1);
     await expect(page.locator('#toast')).not.toHaveAttribute('data-open', /.*/);
     await expect(page.locator('[data-toast-text]')).toHaveText('');
   });
@@ -436,6 +466,34 @@ test.describe('mini-player on the home', () => {
     await close.click();
     await expect(page.locator('iframe')).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Player' })).toHaveCount(0);
+  });
+
+  test('opening moves focus to the close button; Tab reaches the player; Esc returns focus to the card', async ({ page }) => {
+    await page.goto('/');
+    const play = nightsCard(page).getByRole('button', { name: 'Riproduci Nights' });
+    await play.click();
+    const player = page.getByRole('region', { name: 'Player' });
+    await expect(player.locator('iframe')).toHaveCount(1);
+    await expect(player.getByRole('button', { name: 'Chiudi player' })).toBeFocused();
+
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('IFRAME');
+
+    // Esc must still work: focus is not parked inside the cross-origin iframe on open.
+    await player.getByRole('button', { name: 'Chiudi player' }).focus();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('iframe')).toHaveCount(0);
+    await expect(play).toBeFocused();
+  });
+
+  test('closing while the playing card is hidden by the search moves focus to the search box', async ({ page }) => {
+    await page.goto('/');
+    await nightsCard(page).getByRole('button', { name: 'Riproduci Nights' }).click();
+    await page.getByRole('searchbox', { name: 'Cerca nel feed' }).fill('haine');
+    await expect(nightsCard(page)).toBeHidden();
+    await page.getByRole('button', { name: 'Chiudi player' }).click();
+    await expect(page.locator('iframe')).toHaveCount(0);
+    await expect(page.getByRole('searchbox', { name: 'Cerca nel feed' })).toBeFocused();
   });
 
   test('pressing play on the playing card again closes the player', async ({ page }) => {

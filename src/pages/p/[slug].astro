@@ -51,7 +51,11 @@ const CATEGORY_NAMES: Record<Post['category'], string> = {
 const site = siteUrl(Astro.url.origin);
 const og = post ? postOgMeta(post, site) : null;
 const embed = post ? embedFor(post) : null;
-const heading = post ? post.title.trim() || og!.title : '';
+// A short thought without a title is its own heading: the full note, shown
+// once, styled like the quote on its card. Longer notes keep an excerpt h1.
+const SHORT_NOTE_MAX = 280;
+const quoteHeading = Boolean(post && !post.title.trim() && post.note.trim() && post.note.length <= SHORT_NOTE_MAX);
+const heading = post ? (quoteHeading ? post.note.trim() : post.title.trim() || og!.title) : '';
 const date = post ? formatPostDate(post.createdAt, new Date()) : '';
 const sourceUrl = post?.url && /^https?:\/\//i.test(post.url) ? post.url : null;
 const isFilm = post?.category === 'film';
@@ -133,7 +137,12 @@ const action =
             <time datetime={post.createdAt} class="font-mono text-[11px] text-neutral-400">{date}</time>
           </div>
 
-          <h1 class="font-display text-2xl leading-tight font-bold break-words text-white sm:text-3xl">{heading}</h1>
+          <h1
+            class:list={[
+              'font-display font-bold break-words whitespace-pre-line text-white',
+              quoteHeading ? 'text-2xl leading-snug sm:text-3xl' : 'text-2xl leading-tight sm:text-3xl',
+            ]}
+          >{heading}</h1>
           {post.subtitle && <p class="mt-2 text-sm font-semibold text-neutral-300">{post.subtitle}</p>}
           {
             post.extra && (
@@ -142,7 +151,7 @@ const action =
               </p>
             )
           }
-          {post.note && <p class="mt-4 text-base leading-relaxed whitespace-pre-line text-neutral-200">{post.note}</p>}
+          {post.note && !quoteHeading && <p class="mt-4 text-base leading-relaxed whitespace-pre-line text-neutral-200">{post.note}</p>}
 
           <div class="mt-6 flex flex-wrap items-center gap-3 border-t border-border pt-5">
             {
@@ -156,7 +165,7 @@ const action =
               type="button"
               hidden
               data-share
-              data-share-title={heading}
+              data-share-title={og.title}
               data-share-url={og.url}
               class:list={[action, 'border border-border bg-bg-main text-white hover:border-accent hover:text-accent']}
             >

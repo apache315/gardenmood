@@ -59,7 +59,7 @@ const frame = kind === 'spotify' ? `height:${height}px` : undefined;
         </a>
       )
     }
-    <p class="font-mono text-[11px] text-neutral-300">Il player di {label} si carica solo se lo premi.</p>
+    <p hidden data-embed-hint class="font-mono text-[11px] text-neutral-300">Il player di {label} si carica solo se lo premi.</p>
   </div>
 </div>
 
@@ -73,6 +73,7 @@ const frame = kind === 'spotify' ? `height:${height}px` : undefined;
 
     // JavaScript is running: the button works, the external link is not needed.
     button.hidden = false;
+    loader.querySelector<HTMLElement>('[data-embed-hint]')?.removeAttribute('hidden');
     loader.querySelector<HTMLElement>('[data-embed-fallback]')?.setAttribute('hidden', '');
 
     button.addEventListener('click', () => {

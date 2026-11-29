@@ -34,14 +34,23 @@ async function copyLink(url: string): Promise<void> {
   }
 }
 
+// While the native sheet is open a second tap must do nothing: calling
+// navigator.share again throws InvalidStateError, which would fall through
+// to the copy path and announce "Link copiato" over the open sheet.
+let sharing = false;
+
 async function share(title: string, url: string): Promise<void> {
+  if (sharing) return;
   if (typeof navigator.share === 'function') {
+    sharing = true;
     try {
       await navigator.share({ title, url });
       return;
     } catch (error) {
       // Closing the share sheet is not an error.
       if (error instanceof DOMException && error.name === 'AbortError') return;
+    } finally {
+      sharing = false;
     }
   }
   await copyLink(url);
