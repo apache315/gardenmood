@@ -3,7 +3,8 @@
 // saved, the uploaded object is removed so no orphan stays behind.
 
 import { createPost, removeUploadedImage, uploadImage } from '../../lib/admin-api';
-import { compressImage } from '../../lib/image';
+import { compressImage, isSupportedImageFile } from '../../lib/image';
+import { latestOnly } from '../../lib/latest';
 import type { Category } from '../../lib/types';
 import { runAction, userMessage, type ConsoleContext } from './context';
 import { must } from './dom';
@@ -26,6 +27,8 @@ export function initFileComposer(ctx: ConsoleContext): void {
   const publish = must<HTMLButtonElement>('[data-publish]', panel);
   const consoleView = must<HTMLElement>('[data-view="console"]');
 
+  // A slow earlier image must not replace one chosen after it.
+  const latest = latestOnly();
   let image: Blob | null = null;
   let previewUrl: string | null = null;
 
@@ -39,11 +42,15 @@ export function initFileComposer(ctx: ConsoleContext): void {
   }
 
   async function handleFile(file: File): Promise<void> {
+    const ticket = latest.next();
     status.textContent = 'Preparo l’immagine…';
     try {
-      setImage(await compressImage(file));
+      const blob = await compressImage(file);
+      if (!latest.isCurrent(ticket)) return;
+      setImage(blob);
       status.textContent = 'Immagine pronta';
     } catch (error) {
+      if (!latest.isCurrent(ticket)) return;
       setImage(null);
       status.textContent = '';
       showToast(userMessage(error, 'Formato non supportato'));
@@ -51,7 +58,7 @@ export function initFileComposer(ctx: ConsoleContext): void {
   }
 
   function firstImage(files: FileList | null | undefined): File | null {
-    return Array.from(files ?? []).find((f) => f.type.startsWith('image/')) ?? null;
+    return Array.from(files ?? []).find(isSupportedImageFile) ?? null;
   }
 
   pick.addEventListener('click', () => fileInput.click());
@@ -126,6 +133,7 @@ export function initFileComposer(ctx: ConsoleContext): void {
         category.value = 'arte';
         pin.checked = false;
         status.textContent = '';
+        latest.invalidate();
         setImage(null);
       },
       'Pubblicato',

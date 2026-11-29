@@ -16,6 +16,18 @@ export class SessionExpiredError extends Error {
   }
 }
 
+/**
+ * The write matched no row although no error came back: PostgREST answers
+ * 204/[] when RLS filters every row (a non-owner, or a wrong owner UUID in the
+ * policies). Logging in again would not help, so this is not a session error.
+ */
+export class NotPermittedError extends Error {
+  constructor() {
+    super('Operazione non riuscita: accesso non valido o non permesso');
+    this.name = 'NotPermittedError';
+  }
+}
+
 // ---- Minimal structural shape of the supabase-js client we use -------------
 
 interface DbError {
@@ -33,6 +45,7 @@ interface Query extends PromiseLike<DbResult> {
   update(values: Record<string, unknown>): Query;
   delete(): Query;
   eq(column: string, value: unknown): Query;
+  neq(column: string, value: unknown): Query;
   order(column: string, options: { ascending: boolean }): Query;
   limit(count: number): Query;
   single(): Query;
@@ -145,16 +158,30 @@ function toRow(input: NewPostInput): Record<string, unknown> {
 
 // ---- Posts -------------------------------------------------------------------
 
-async function clearPins(client: AdminClient): Promise<void> {
-  const { error, status } = await client.from('posts').update({ pinned: false }).eq('pinned', true);
-  if (error) fail(error, status, 'Could not save the post');
+/**
+ * Best effort, run AFTER the target is pinned: at worst two posts stay
+ * pinned, never zero. 0 rows is normal here (nothing else was pinned).
+ */
+async function clearOtherPins(client: AdminClient, keepId: string): Promise<void> {
+  try {
+    const { error, status } = await client.from('posts').update({ pinned: false }).eq('pinned', true).neq('id', keepId);
+    if (error) console.error('Supabase error code:', error.code ?? status ?? 'unknown');
+  } catch {
+    console.error('Supabase error code:', 'clear pins failed');
+  }
+}
+
+/** A targeted write must report the row it touched; none means RLS filtered it. */
+function requireRows(data: unknown): void {
+  if (!Array.isArray(data) || data.length === 0) {
+    console.error('Supabase write matched no row');
+    throw new NotPermittedError();
+  }
 }
 
 export async function createPost(client: AdminClient, input: NewPostInput, now: Date): Promise<Post> {
   const row = toRow(input);
   const slugSource = String(row.title || row.note || row.domain || 'post');
-
-  if (row.pinned) await clearPins(client);
 
   for (let attempt = 0; attempt <= MAX_SLUG_RETRIES; attempt++) {
     // The slug suffix is 4 base-36 chars of the time: a retry shifts the clock
@@ -162,7 +189,11 @@ export async function createPost(client: AdminClient, input: NewPostInput, now: 
     const when = attempt === 0 ? now : new Date(now.getTime() + 1 + Math.floor(Math.random() * 1_000_000));
     const payload = { slug: makeSlug(slugSource, when), ...row };
     const { data, error, status } = await client.from('posts').insert(payload).select().single();
-    if (!error) return rowToPost(data as Record<string, unknown>);
+    if (!error) {
+      const post = rowToPost(data as Record<string, unknown>);
+      if (post.pinned) await clearOtherPins(client, post.id);
+      return post;
+    }
     if (error.code !== '23505') fail(error, status, 'Could not save the post');
   }
   console.error('Supabase error code:', '23505');
@@ -180,15 +211,17 @@ export async function listRecentPosts(client: AdminClient): Promise<Post[]> {
 }
 
 export async function setPinned(client: AdminClient, id: string, pinned: boolean): Promise<void> {
-  // One post at a time is "in evidenza": pinning one unpins the others.
-  if (pinned) await clearPins(client);
-  const { error, status } = await client.from('posts').update({ pinned }).eq('id', id);
+  // One post at a time is "in evidenza": pin this one, then unpin the others.
+  const { data, error, status } = await client.from('posts').update({ pinned }).eq('id', id).select('id');
   if (error) fail(error, status, 'Could not update the post');
+  requireRows(data);
+  if (pinned) await clearOtherPins(client, id);
 }
 
 export async function deletePost(client: AdminClient, post: Post): Promise<void> {
-  const { error, status } = await client.from('posts').delete().eq('id', post.id);
+  const { data, error, status } = await client.from('posts').delete().eq('id', post.id).select('id');
   if (error) fail(error, status, 'Could not delete the post');
+  requireRows(data);
   if (post.imageUrl) await removeUploadedImage(client, post.imageUrl);
 }
 

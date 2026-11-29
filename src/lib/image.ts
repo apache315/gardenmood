@@ -17,6 +17,13 @@ export function fitWithin(w: number, h: number, maxDim: number): { width: number
   };
 }
 
+// iOS may hand over a HEIC photo with an empty MIME type: trust the extension then.
+const UNTYPED_IMAGE = /\.(heic|heif|jpe?g|png|webp)$/i;
+
+export function isSupportedImageFile(file: File): boolean {
+  return file.type ? file.type.startsWith('image/') : UNTYPED_IMAGE.test(file.name);
+}
+
 function toBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob | null> {
   return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
 }
@@ -31,7 +38,7 @@ async function decode(file: File): Promise<ImageBitmap> {
 }
 
 export async function compressImage(file: File, maxDim = 1100, quality = 0.85): Promise<Blob> {
-  if (!file.type.startsWith('image/')) throw new Error('Formato non supportato');
+  if (!isSupportedImageFile(file)) throw new Error('Formato non supportato');
 
   const bitmap = await decode(file);
   try {
@@ -41,13 +48,19 @@ export async function compressImage(file: File, maxDim = 1100, quality = 0.85): 
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Formato non supportato');
-    ctx.drawImage(bitmap, 0, 0, width, height);
-
-    let blob = await toBlob(canvas, 'image/webp', quality);
-    // Older Safari cannot encode WebP and silently returns PNG: use JPEG instead.
-    if (!blob || blob.type !== 'image/webp') blob = await toBlob(canvas, 'image/jpeg', quality);
+    let blob: Blob | null;
+    try {
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Formato non supportato');
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      blob = await toBlob(canvas, 'image/webp', quality);
+      // Older Safari cannot encode WebP and silently returns PNG: use JPEG instead.
+      if (!blob || blob.type !== 'image/webp') blob = await toBlob(canvas, 'image/jpeg', quality);
+    } finally {
+      // Frees the bitmap memory right away (iOS Safari caps total canvas memory).
+      canvas.width = 0;
+      canvas.height = 0;
+    }
     if (!blob) throw new Error('Formato non supportato');
     if (blob.size > MAX_BYTES) throw new Error('Immagine troppo grande');
     return blob;

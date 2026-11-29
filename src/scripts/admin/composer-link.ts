@@ -6,6 +6,7 @@ import { createPost } from '../../lib/admin-api';
 import { extractSpotify, extractYouTubeId, isValidUrl } from '../../lib/links';
 import type { Category, UnfurlResult } from '../../lib/types';
 import { runAction, type ConsoleContext } from './context';
+import { latestOnly } from '../../lib/latest';
 import { must } from './dom';
 import { showToast } from './toast';
 import { fetchUnfurl } from './unfurl-client';
@@ -30,8 +31,13 @@ export function initLinkComposer(ctx: ConsoleContext): void {
   const publish = must<HTMLButtonElement>('[data-publish]', panel);
 
   let timer: number | undefined;
-  // Each analysis gets a number; an answer for an older URL is dropped.
-  let requestId = 0;
+  // Each analysis takes a ticket; an answer for an older URL is dropped.
+  const latest = latestOnly();
+  // Text fields filled from a preview and not edited since: a new link clears
+  // them, so an article whose preview fails never inherits the old title.
+  const autoText = [title, subtitle, extra];
+  const autoFilled = new Set<HTMLInputElement>();
+  for (const field of autoText) field.addEventListener('input', () => autoFilled.delete(field));
   let preview: { forUrl: string; result: UnfurlResult } | null = null;
 
   function setThumb(src: string | null): void {
@@ -44,17 +50,30 @@ export function initLinkComposer(ctx: ConsoleContext): void {
     }
   }
 
+  function fillText(field: HTMLInputElement, value: string): void {
+    // Never overwrite what the owner typed.
+    if (!value || (field.value.trim() && !autoFilled.has(field))) return;
+    field.value = value;
+    autoFilled.add(field);
+  }
+
+  function clearAutoFilled(): void {
+    for (const field of autoFilled) field.value = '';
+    autoFilled.clear();
+  }
+
   function fill(result: UnfurlResult): void {
-    if (result.title) title.value = result.title;
-    if (result.subtitle) subtitle.value = result.subtitle;
-    if (result.extra) extra.value = result.extra;
+    fillText(title, result.title);
+    fillText(subtitle, result.subtitle);
+    fillText(extra, result.extra);
     if (LINK_CATEGORIES.includes(result.suggestedCategory)) category.value = result.suggestedCategory;
     setThumb(result.imageUrl);
   }
 
   async function analyze(raw: string): Promise<void> {
     const url = raw.trim();
-    const id = ++requestId;
+    const id = latest.next();
+    if (preview?.forUrl !== url) clearAutoFilled();
     preview = null;
     setThumb(null);
     if (!url) {
@@ -67,14 +86,14 @@ export function initLinkComposer(ctx: ConsoleContext): void {
     }
     status.textContent = 'Leggo il link…';
     const token = await ctx.getAccessToken();
-    if (id !== requestId) return;
+    if (!latest.isCurrent(id)) return;
     if (!token) {
       status.textContent = '';
       ctx.expireSession();
       return;
     }
     const outcome = await fetchUnfurl(url, token);
-    if (id !== requestId) return;
+    if (!latest.isCurrent(id)) return;
     if (outcome.ok) {
       preview = { forUrl: url, result: outcome.result };
       fill(outcome.result);
@@ -97,8 +116,9 @@ export function initLinkComposer(ctx: ConsoleContext): void {
 
   function reset(): void {
     window.clearTimeout(timer);
-    requestId++;
+    latest.invalidate();
     preview = null;
+    autoFilled.clear();
     for (const el of [urlInput, title, subtitle, extra, note]) el.value = '';
     category.value = 'musica';
     pin.checked = false;

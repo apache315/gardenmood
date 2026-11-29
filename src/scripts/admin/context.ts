@@ -17,6 +17,7 @@ const USER_MESSAGES = new Set([
   'Formato non supportato',
   'Immagine troppo grande',
   'Categoria non valida',
+  'Operazione non riuscita: accesso non valido o non permesso',
 ]);
 
 export function userMessage(error: unknown, fallback: string): string {

@@ -21,7 +21,7 @@ const SPOTIFY_URL = 'https://open.spotify.com/track/7eqoqGkKwgOaWNNHx90uEZ?si=ab
 const SPOTIFY_EMBED = 'https://open.spotify.com/embed/track/7eqoqGkKwgOaWNNHx90uEZ?utm_source=generator&theme=0';
 
 type Row = Record<string, unknown>;
-type UnfurlMode = 'ok' | 'unauthorized' | 'hang' | 'invalid';
+type UnfurlMode = 'ok' | 'unauthorized' | 'hang' | 'invalid' | 'error';
 type InsertMode = 'ok' | 'jwt-expired' | 'rls' | 'fail';
 
 interface Mock {
@@ -31,6 +31,8 @@ interface Mock {
   unfurlMode: UnfurlMode;
   insertMode: InsertMode;
   insertDelayMs: number;
+  /** Targeted PATCH/DELETE match no row, as when RLS filters them: 200 []. */
+  denyTargeted: boolean;
 }
 
 function seedRows(): Row[] {
@@ -72,7 +74,7 @@ function cors(request: Request): Record<string, string> {
 }
 
 async function mockBackend(page: Page): Promise<Mock> {
-  const mock: Mock = { rows: seedRows(), requests: [], inserts: [], unfurlMode: 'ok', insertMode: 'ok', insertDelayMs: 0 };
+  const mock: Mock = { rows: seedRows(), requests: [], inserts: [], unfurlMode: 'ok', insertMode: 'ok', insertDelayMs: 0, denyTargeted: false };
 
   // Anything not explicitly mocked below (fonts, thumbnails, ...) never leaves the machine.
   await page.route(/^https?:\/\/(?!localhost[:/])/, (route) => route.abort());
@@ -121,12 +123,21 @@ async function mockBackend(page: Page): Promise<Mock> {
       mock.rows.unshift(row);
       return json(route, 201, row);
     }
-    if (method === 'DELETE') {
-      const id = new URL(req.url()).searchParams.get('id')?.replace(/^eq\./, '');
-      mock.rows = mock.rows.filter((row) => row.id !== id);
-      return route.fulfill({ status: 204, headers: cors(req) });
+    if (method === 'DELETE' || method === 'PATCH') {
+      const params = new URL(req.url()).searchParams;
+      const wantsRows = (req.headers()['prefer'] ?? '').includes('return=representation');
+      const reply = (affected: Row[]) =>
+        wantsRows ? json(route, 200, affected.map((r) => ({ id: r.id }))) : route.fulfill({ status: 204, headers: cors(req) });
+      if (mock.denyTargeted && params.has('id') && params.get('id')!.startsWith('eq.')) return reply([]);
+      const eqId = params.get('id')?.startsWith('eq.') ? params.get('id')!.slice(3) : null;
+      const neqId = params.get('id')?.startsWith('neq.') ? params.get('id')!.slice(4) : null;
+      const matches = (r: Row) =>
+        (eqId === null || r.id === eqId) && (neqId === null || r.id !== neqId) && (!params.has('pinned') || r.pinned === true);
+      const affected = mock.rows.filter(matches);
+      if (method === 'DELETE') mock.rows = mock.rows.filter((r) => !matches(r));
+      else for (const r of affected) Object.assign(r, req.postDataJSON());
+      return reply(affected);
     }
-    if (method === 'PATCH') return route.fulfill({ status: 204, headers: cors(req) });
     return json(route, 405, {});
   });
 
@@ -145,6 +156,8 @@ async function mockBackend(page: Page): Promise<Mock> {
         return json(route, 401, { error: 'unauthorized' });
       case 'invalid':
         return json(route, 400, { error: 'private-host' });
+      case 'error':
+        return json(route, 500, { error: 'server-error' });
       case 'hang':
         return; // never answers: the client-side timeout must kick in
       default:
@@ -177,8 +190,9 @@ async function login(page: Page): Promise<void> {
   await expect(page.locator('[data-view="console"]')).toBeVisible();
 }
 
-async function openConsole(page: Page): Promise<Mock> {
+async function openConsole(page: Page, setup?: (mock: Mock) => void): Promise<Mock> {
   const mock = await mockBackend(page);
+  setup?.(mock);
   await page.goto('/admin');
   await login(page);
   await expect(page.locator('[data-post-list] li')).toHaveCount(1);
@@ -200,7 +214,8 @@ test.describe('logged out', () => {
     await expect(page.locator('head meta[name="robots"]')).toHaveAttribute('content', 'noindex');
     await expect(page.locator('[data-view="login"]')).toBeVisible();
     await expect(page.locator('[data-view="console"]')).toBeHidden();
-    await expect(page.locator('h1')).toHaveCount(1);
+    // Light DOM only: Playwright locators also pierce the dev toolbar's shadow roots (which have their own h1s).
+    expect(await page.evaluate(() => document.querySelectorAll('h1').length)).toBe(1);
     // No post data in the server HTML.
     expect(await response?.text()).not.toContain('La Haine');
     expect(byMethod(mock, 'GET', '/rest/v1/posts')).toHaveLength(0);
@@ -232,6 +247,13 @@ test.describe('console', () => {
     await page.getByRole('button', { name: 'Esci' }).click();
     await expect(page.locator('[data-view="login"]')).toBeVisible();
     await expect(page.locator('[data-view="console"]')).toBeHidden();
+  });
+
+  test('focus moves to the composer after login and to the email field after logout', async ({ page }) => {
+    await openConsole(page);
+    await expect(page.locator('#composer-title')).toBeFocused();
+    await page.getByRole('button', { name: 'Esci' }).click();
+    await expect(page.locator('#login-email')).toBeFocused();
   });
 
   test('publishing a thought sends a pensieri post and lists it', async ({ page }) => {
@@ -330,6 +352,32 @@ test.describe('link composer', () => {
     // Pinning clears the previous pin first.
     expect(byMethod(mock, 'PATCH', '/rest/v1/posts')).toHaveLength(1);
     await expect(panel.getByLabel('Link', { exact: true })).toHaveValue('');
+  });
+
+  test('changing to a link whose preview fails clears the auto-filled text of the previous link', async ({ page }) => {
+    const mock = await openConsole(page);
+    const panel = page.locator('#panel-link');
+    await typeLink(page, SPOTIFY_URL);
+    await expect(panel.getByLabel('Titolo', { exact: true })).toHaveValue('Nights');
+    mock.unfurlMode = 'error';
+    await typeLink(page, 'https://www.example.com/articolo');
+    await expect(page.locator('[data-link-status]')).toHaveText('Anteprima non disponibile: compila a mano');
+    await expect(panel.getByLabel('Titolo', { exact: true })).toHaveValue('');
+    await expect(panel.getByLabel('Sottotitolo')).toHaveValue('');
+    await expect(panel.getByLabel('Extra')).toHaveValue('');
+  });
+
+  test('text the owner typed survives a link change', async ({ page }) => {
+    const mock = await openConsole(page);
+    const panel = page.locator('#panel-link');
+    await typeLink(page, SPOTIFY_URL);
+    await expect(panel.getByLabel('Titolo', { exact: true })).toHaveValue('Nights');
+    await panel.getByLabel('Sottotitolo').fill('Scritto da me');
+    mock.unfurlMode = 'error';
+    await typeLink(page, 'https://www.example.com/articolo');
+    await expect(page.locator('[data-link-status]')).toHaveText('Anteprima non disponibile: compila a mano');
+    await expect(panel.getByLabel('Titolo', { exact: true })).toHaveValue('');
+    await expect(panel.getByLabel('Sottotitolo')).toHaveValue('Scritto da me');
   });
 
   test('an unfurl 401 asks to log in again and keeps the draft', async ({ page }) => {
@@ -447,9 +495,36 @@ test.describe('post list actions', () => {
     await page.locator('[data-post-list] li').first().getByRole('button', { name: 'Fissa' }).click();
     await expect.poll(() => byMethod(mock, 'PATCH', '/rest/v1/posts').length).toBe(2);
     const patches = byMethod(mock, 'PATCH', '/rest/v1/posts');
-    expect(new URL(patches[0].url()).searchParams.get('pinned')).toBe('eq.true');
-    expect(patches[0].postDataJSON()).toEqual({ pinned: false });
-    expect(new URL(patches[1].url()).searchParams.get('id')).toBe('eq.p1');
-    expect(patches[1].postDataJSON()).toEqual({ pinned: true });
+    // The target is pinned first, then the others are cleared: never zero pinned posts.
+    expect(new URL(patches[0].url()).searchParams.get('id')).toBe('eq.p1');
+    expect(patches[0].postDataJSON()).toEqual({ pinned: true });
+    expect(new URL(patches[1].url()).searchParams.get('pinned')).toBe('eq.true');
+    expect(new URL(patches[1].url()).searchParams.get('id')).toBe('neq.p1');
+    expect(patches[1].postDataJSON()).toEqual({ pinned: false });
+    await expect(toast(page)).toHaveText('Fissato in alto');
+  });
+
+  test('a delete that RLS filters (0 rows) is reported, keeps the row and the image', async ({ page }) => {
+    const mock = await openConsole(page, (m) => {
+      m.rows[0].image_url = 'https://example-project.supabase.co/storage/v1/object/public/post-images/2026/0b6f2f7e-3a1c-4c39-9a57-2f7c9d1e4b10.webp';
+    });
+    mock.denyTargeted = true;
+    page.once('dialog', (dialog) => void dialog.accept());
+    await page.locator('[data-post-list] li').first().getByRole('button', { name: 'Elimina' }).click();
+    await expect(toast(page)).toHaveText('Operazione non riuscita: accesso non valido o non permesso');
+    expect(byMethod(mock, 'DELETE', '/rest/v1/posts')).toHaveLength(1);
+    expect(byMethod(mock, 'DELETE', '/storage/v1/object/post-images')).toHaveLength(0);
+    await expect(page.locator('[data-post-list] li')).toHaveCount(1);
+    await expect(page.locator('[data-post-list] li').first()).toContainText('La Haine');
+    await expect(page.locator('[data-view="console"]')).toBeVisible();
+  });
+
+  test('a pin that RLS filters (0 rows) is reported and clears no other pin', async ({ page }) => {
+    const mock = await openConsole(page);
+    mock.denyTargeted = true;
+    await page.locator('[data-post-list] li').first().getByRole('button', { name: 'Fissa' }).click();
+    await expect(toast(page)).toHaveText('Operazione non riuscita: accesso non valido o non permesso');
+    expect(byMethod(mock, 'PATCH', '/rest/v1/posts')).toHaveLength(1);
+    await expect(page.locator('[data-post-list] li').first().getByRole('button', { name: 'Fissa' })).toBeVisible();
   });
 });
