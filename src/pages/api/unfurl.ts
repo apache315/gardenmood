@@ -14,5 +14,5 @@ async function getUserId(token: string): Promise<string | null> {
   }
 }
 
-// Only GET is exported: Astro answers 405 for every other method.
+// Only GET is exported: Astro answers any other method with a bare 404.
 export const GET: APIRoute = ({ request }) => handleUnfurl(request, { getUserId, unfurl: (url) => unfurl(url) });

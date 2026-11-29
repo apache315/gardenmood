@@ -527,3 +527,27 @@ test.describe('privacy line', () => {
     await expect(page.getByText('Nessun cookie di tracciamento. Gli embed Spotify e YouTube si caricano solo se premi play.')).toBeVisible();
   });
 });
+
+test.describe('launch polish', () => {
+  test('a short thought page has no decorative artwork, a music page keeps its cover', async ({ page }) => {
+    await page.goto('/p/il-gusto-personale');
+    await expect(page.locator('main article img')).toHaveCount(0);
+    await page.goto('/p/nights-frank-ocean');
+    await expect(page.locator('main article img').first()).toBeVisible();
+  });
+
+  test('filtered home views point their canonical to the home', async ({ page }) => {
+    await page.goto('/?c=film');
+    const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
+    expect(new URL(canonical!).pathname).toBe('/');
+    expect(new URL(canonical!).search).toBe('');
+  });
+
+  test('a post page ends with a link back to the whole archive; a missing post is briefly cacheable', async ({ page, request }) => {
+    await page.goto('/p/la-haine');
+    await expect(page.locator('a[data-more]')).toHaveAttribute('href', '/');
+    const res = await request.get('/p/non-esiste');
+    expect(res.status()).toBe(404);
+    expect(res.headers()['cache-control']).toContain('s-maxage=60');
+  });
+});

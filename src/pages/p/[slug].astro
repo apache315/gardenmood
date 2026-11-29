@@ -31,6 +31,8 @@ if (failed) {
   Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=600');
 } else {
   Astro.response.status = 404;
+  // Short edge cache so repeated misses (slug scans) do not all hit the database.
+  Astro.response.headers.set('Cache-Control', 'public, s-maxage=60');
 }
 
 const ART_LABELS: Record<Post['category'], string> = {
@@ -59,6 +61,11 @@ const heading = post ? (quoteHeading ? post.note.trim() : post.title.trim() || o
 const date = post ? formatPostDate(post.createdAt, new Date()) : '';
 const sourceUrl = post?.url && /^https?:\/\//i.test(post.url) ? post.url : null;
 const isFilm = post?.category === 'film';
+// Generated artwork only stands in for a missing cover (music, film, art). Thoughts
+// and articles without an image read better as plain text than with a decoration.
+const showMedia = Boolean(
+  post && (embed || post.imageUrl || post.category === 'musica' || post.category === 'film' || post.category === 'arte'),
+);
 const art = post
   ? (post.imageUrl ??
     (isFilm ? buildPosterSVG(post.title, post.subtitle) : buildArtworkSVG(post.slug, ART_LABELS[post.category])))
@@ -98,6 +105,7 @@ const action =
         </a>
 
         <article class="rounded-2xl border border-border bg-card p-4 sm:p-6">
+          {showMedia && (
           <div class="mb-5">
             {embed ? (
               <EmbedLoader
@@ -122,6 +130,7 @@ const action =
               />
             )}
           </div>
+          )}
 
           <div class="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <span
@@ -173,6 +182,15 @@ const action =
             </button>
           </div>
         </article>
+
+        <a
+          href="/"
+          data-more
+          class="mt-6 flex min-h-12 items-center justify-between rounded-2xl border border-border bg-card px-5 font-display text-sm font-bold text-white hover:border-accent hover:text-accent"
+        >
+          <span>Apri l'archivio completo</span>
+          <span aria-hidden="true">→</span>
+        </a>
       </main>
       <Footer />
     </Base>

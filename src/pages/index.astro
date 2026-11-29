@@ -38,7 +38,8 @@ const featured = active === 'tutto' ? all.find((p) => p.pinned) : undefined;
 const grid = all.filter((p) => p !== featured && (active === 'tutto' || p.category === active));
 
 const site = siteUrl(Astro.url.origin);
-const canonical = active === 'tutto' ? `${site}/` : `${site}/?c=${active}`;
+// Filtered views are just slices of the same archive: they all point to `/`.
+const canonical = `${site}/`;
 ---
 
 <Base title={SITE.name} description={SITE.manifesto} image={`${site}/og-default.png`} url={canonical}>
