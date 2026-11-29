@@ -1,0 +1,18 @@
+---
+import { SITE, instagramUrl } from '../lib/site';
+
+const ig = instagramUrl();
+---
+
+<footer
+  class="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-4 px-4 pt-10 pb-8 font-mono text-[11px] text-neutral-400 sm:px-6 lg:px-8"
+>
+  <span class="inline-flex min-h-11 items-center">CURATED ARCHIVE · NO ALGORITHM</span>
+  {
+    ig && (
+      <a href={ig} rel="me noopener" class="inline-flex min-h-11 items-center hover:text-accent">
+        @{SITE.instagram.trim().replace(/^@/, '')} ↗
+      </a>
+    )
+  }
+</footer>

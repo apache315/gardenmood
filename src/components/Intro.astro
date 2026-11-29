@@ -1,0 +1,24 @@
+---
+import { SITE, instagramUrl } from '../lib/site';
+
+const ig = instagramUrl();
+const handle = SITE.instagram.trim().replace(/^@/, '');
+---
+
+<section class="mb-6 sm:mb-8" aria-labelledby="intro-title">
+  <h1 id="intro-title" class="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
+    {SITE.name}<span class="text-accent">.</span>
+  </h1>
+  <p class="mt-2 max-w-xl text-base leading-relaxed text-neutral-300">{SITE.manifesto}</p>
+  {
+    ig && (
+      <a
+        href={ig}
+        rel="me noopener"
+        class="mt-1 inline-flex min-h-11 items-center font-mono text-xs text-accent underline-offset-4 hover:underline"
+      >
+        @{handle} su Instagram ↗
+      </a>
+    )
+  }
+</section>

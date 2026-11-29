@@ -1,0 +1,14 @@
+---
+// Empty, polite live region. Scripts fill `[data-toast-text]` and toggle
+// `data-open`; it stays invisible and silent until they do.
+---
+
+<div
+  id="toast"
+  role="status"
+  aria-live="polite"
+  class="pointer-events-none fixed inset-x-4 top-20 z-50 mx-auto flex max-w-sm items-center gap-2.5 rounded-xl border border-accent/50 bg-card px-4 py-3 text-sm font-medium text-white opacity-0 shadow-2xl transition-opacity duration-300 data-[open]:opacity-100"
+>
+  <span class="size-2 shrink-0 rounded-full bg-accent" aria-hidden="true"></span>
+  <span data-toast-text></span>
+</div>
