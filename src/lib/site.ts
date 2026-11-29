@@ -15,8 +15,14 @@ export function instagramUrl(): string | null {
 
 /**
  * Absolute origin for canonical and OG URLs, never with a trailing slash.
- * PUBLIC_SITE_URL wins; otherwise the request origin (always absolute).
+ * The configured value wins only if it is an http(s) URL; otherwise the
+ * request origin (always absolute) is used.
  */
+export function resolveSiteUrl(configured: string | undefined, requestOrigin: string): string {
+  const value = configured?.trim() ?? '';
+  return (/^https?:\/\//i.test(value) ? value : requestOrigin).replace(/\/+$/, '');
+}
+
 export function siteUrl(requestOrigin: string): string {
-  return (readEnv('PUBLIC_SITE_URL') || requestOrigin).replace(/\/+$/, '');
+  return resolveSiteUrl(readEnv('PUBLIC_SITE_URL'), requestOrigin);
 }

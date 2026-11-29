@@ -163,11 +163,12 @@ const meta = 'font-mono text-[11px] text-neutral-400';
 {
   post.category === 'arte' && (
     <article
-      class:list={[base, card, 'overflow-hidden']}
+      class:list={[base, card]}
       data-category={post.category}
       data-search-text={searchText}
     >
-      <div class="relative w-full overflow-hidden bg-bg-main">
+      {/* Clip the image here, not on the article, so the card's focus ring stays visible. */}
+      <div class="relative w-full overflow-hidden rounded-t-[15px] bg-bg-main">
         <img
           src={art}
           alt={post.imageUrl ? post.title : ''}
