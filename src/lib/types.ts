@@ -28,3 +28,6 @@ export interface UnfurlResult {
   youtubeId: string | null;
   domain: string;
 }
+
+/** What the admin composer sends: the server-side fields are filled by `createPost`. */
+export type NewPostInput = Omit<Post, 'id' | 'slug' | 'createdAt' | 'pinned'> & { pinned?: boolean };
