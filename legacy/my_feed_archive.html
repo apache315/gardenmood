@@ -1,0 +1,1812 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MY FEED // ARCHIVE</title>
+
+  <!-- Google Fonts: Space Grotesk, Plus Jakarta Sans, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Space Grotesk"', 'sans-serif'],
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            bgMain: '#090909',
+            cardBg: '#141414',
+            cardHover: '#1E1E1E',
+            borderSubtle: '#262626',
+            spotifyGreen: '#1ED760',
+            soundcloudOrange: '#FF5500',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    body {
+      background-color: #090909;
+      color: #F5F5F5;
+      overflow-x: hidden;
+    }
+
+    /* Scrollbar personalizzata scura */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090909;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #262626;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3A3A3A;
+    }
+
+    /* Nascondi scrollbar su barra filtri orizzontale */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Effetto Play Button Spotify flottante sulla copertina */
+    .music-card .play-fab {
+      opacity: 0;
+      transform: translateY(10px) scale(0.95);
+      transition: all 0.28s var(--ease-spring);
+    }
+    .music-card:hover .play-fab,
+    .music-card.is-playing .play-fab {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    @media (hover: none) {
+      .music-card .play-fab {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    /* Animazione ingresso card */
+    @keyframes dropIn {
+      from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.985);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    .card-enter {
+      animation: dropIn 0.42s var(--ease-spring) backwards;
+    }
+
+    /* Equalizzatore animato per traccia in riproduzione */
+    @keyframes eqBounce {
+      0%, 100% { transform: scaleY(0.3); }
+      50% { transform: scaleY(1); }
+    }
+    .eq-bar {
+      transform-origin: bottom;
+      animation: eqBounce 0.75s ease-in-out infinite;
+    }
+    .eq-bar:nth-child(2) { animation-delay: 0.18s; }
+    .eq-bar:nth-child(3) { animation-delay: 0.35s; }
+  </style>
+</head>
+<body class="bg-bgMain text-white font-sans antialiased selection:bg-soundcloudOrange selection:text-white min-h-screen flex flex-col pb-28">
+
+  <!-- ======================================================================= -->
+  <!-- 1. HEADER COMPATTO STICKY CON BLUR                                      -->
+  <!-- ======================================================================= -->
+  <header class="sticky top-0 z-30 bg-bgMain/80 backdrop-blur-xl border-b border-borderSubtle">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+
+      <!-- Brand & Contatore -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-8 h-8 rounded-full bg-spotifyGreen flex items-center justify-center text-black font-display font-bold text-sm shrink-0 shadow-[0_0_20px_rgba(30,215,96,0.35)]">
+          //
+        </div>
+        <div class="min-w-0">
+          <h1
+            id="brandTitle"
+            contenteditable="false"
+            spellcheck="false"
+            title="MY FEED // ARCHIVE"
+            class="font-display font-bold text-base sm:text-lg tracking-tight text-white outline-none focus:text-spotifyGreen truncate"
+          >MY FEED // ARCHIVE</h1>
+        </div>
+        <span id="postCounterBadge" class="hidden sm:inline-flex items-center font-mono text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-cardBg border border-borderSubtle text-neutral-400 shrink-0">
+          06 DROP
+        </span>
+      </div>
+
+      <!-- Barra di Ricerca Rapida + Stato Admin -->
+      <div class="flex items-center gap-2.5 flex-1 max-w-lg justify-end">
+        <div class="relative w-full max-w-[210px] sm:max-w-xs">
+          <svg class="w-4 h-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+          </svg>
+          <input
+            type="text"
+            id="searchInput"
+            placeholder="Cerca brani, film, note..."
+            class="w-full bg-cardBg hover:bg-cardHover focus:bg-cardHover text-sm text-white placeholder:text-neutral-500 pl-9 pr-3 py-2 rounded-full border border-borderSubtle focus:border-spotifyGreen focus:outline-none transition-colors"
+          />
+        </div>
+
+        <!-- Barra Controlli Admin (visibile SOLO quando autenticato) -->
+        <div id="adminHeaderControls" class="hidden items-center gap-1.5 shrink-0">
+          <span class="hidden md:inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded-full bg-spotifyGreen/15 text-spotifyGreen border border-spotifyGreen/30">
+            <span class="w-1.5 h-1.5 rounded-full bg-spotifyGreen animate-pulse"></span>
+            ADMIN ATTIVO
+          </span>
+
+          <button
+            id="openChangePassBtn"
+            title="Cambia password admin"
+            class="w-8 h-8 rounded-full bg-cardBg hover:bg-cardHover border border-borderSubtle flex items-center justify-center text-neutral-400 hover:text-white transition-colors"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+
+          <button
+            id="resetDemoBtn"
+            title="Ripristina i 6 contenuti iniziali"
+            class="font-mono text-[11px] px-2.5 py-1.5 rounded-full bg-cardBg hover:bg-cardHover border border-borderSubtle text-neutral-400 hover:text-white transition-colors"
+          >
+            Reset
+          </button>
+
+          <button
+            id="adminLogoutBtn"
+            title="Torna alla vista pubblica"
+            class="font-mono text-[11px] font-semibold px-3 py-1.5 rounded-full bg-soundcloudOrange/15 hover:bg-soundcloudOrange text-soundcloudOrange hover:text-white border border-soundcloudOrange/30 transition-colors"
+          >
+            Esci
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ======================================================================= -->
+  <!-- CONTENITORE PRINCIPALE                                                  -->
+  <!-- ======================================================================= -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 w-full flex-1">
+
+    <!-- ===================================================================== -->
+    <!-- 2. BOX DI INSERIMENTO RAPIDO (MONTATO NEL DOM SOLO SE ADMIN)          -->
+    <!-- ===================================================================== -->
+    <div id="adminComposerMount"></div>
+
+    <!-- ===================================================================== -->
+    <!-- 3. BARRA FILTRI ORIZZONTALE STILE SPOTIFY                             -->
+    <!-- ===================================================================== -->
+    <div class="flex items-center justify-between gap-4 mb-6">
+      <div id="filterPills" class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+        <!-- Popolato da JS -->
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 4. GRIGLIA MASONRY / BENTO RESPONSIVA                                 -->
+    <!-- ===================================================================== -->
+    <div id="emptyState" class="hidden bg-cardBg border border-borderSubtle rounded-2xl p-12 text-center my-6">
+      <p class="font-display font-bold text-xl text-white mb-2">Nessun contenuto trovato</p>
+      <p class="text-sm text-neutral-400 mb-5">Prova a cambiare filtro o a droppare qualcosa di nuovo qui sopra.</p>
+      <button id="clearFiltersBtn" class="px-5 py-2.5 rounded-full bg-spotifyGreen text-black font-bold text-xs uppercase tracking-wider">
+        Mostra tutto
+      </button>
+    </div>
+
+    <div id="feedGrid" class="columns-1 md:columns-2 lg:columns-3 gap-5 space-y-5">
+      <!-- Card generate dinamicamente -->
+    </div>
+
+  </main>
+
+  <!-- ======================================================================= -->
+  <!-- FOOTER MINIMALE CON TRIGGER NASCOSTO ADMIN                              -->
+  <!-- ======================================================================= -->
+  <footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-8 w-full flex items-center justify-between text-neutral-600 font-mono text-[11px]">
+    <span>CURATED ARCHIVE · NO ALGORITHM</span>
+    <button
+      id="secretAdminTrigger"
+      type="button"
+      title="Accesso riservato (Ctrl+Shift+L)"
+      class="inline-flex items-center gap-1.5 opacity-35 hover:opacity-100 text-neutral-400 hover:text-spotifyGreen transition-all duration-200 py-1 px-2 rounded-lg"
+    >
+      <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+      </svg>
+      <span>01 // ADMIN</span>
+    </button>
+  </footer>
+
+  <!-- ======================================================================= -->
+  <!-- 5. MINI-PLAYER FISSO IN BASSO (STILE BARRA DI RIPRODUZIONE SPOTIFY)     -->
+  <!-- ======================================================================= -->
+  <div id="bottomMiniPlayer" class="fixed bottom-0 inset-x-0 z-40 translate-y-full transition-transform duration-300 ease-out bg-[#121212]/95 backdrop-blur-xl border-t border-borderSubtle shadow-[0_-10px_40px_rgba(0,0,0,0.85)]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0 flex-1">
+        <div class="flex items-end gap-0.5 h-3.5 shrink-0">
+          <span class="w-1 h-full bg-spotifyGreen rounded-full eq-bar"></span>
+          <span class="w-1 h-full bg-spotifyGreen rounded-full eq-bar"></span>
+          <span class="w-1 h-full bg-spotifyGreen rounded-full eq-bar"></span>
+        </div>
+        <div id="playerEmbedWrapper" class="w-full max-w-2xl overflow-hidden rounded-xl">
+          <!-- Iframe Spotify o YouTube montato dinamicamente -->
+        </div>
+      </div>
+
+      <button
+        id="closePlayerBtn"
+        title="Chiudi player"
+        class="w-9 h-9 rounded-full bg-cardBg hover:bg-cardHover border border-borderSubtle flex items-center justify-center text-neutral-400 hover:text-white transition-colors shrink-0"
+      >
+        ✕
+      </button>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODALE ESPANSIONE DETTAGLIO POST                                        -->
+  <!-- ======================================================================= -->
+  <div id="detailModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+    <div class="bg-cardBg border border-borderSubtle rounded-2xl max-w-2xl w-full max-h-[88vh] overflow-y-auto p-6 sm:p-8 shadow-2xl">
+      <div class="flex items-center justify-between gap-4 pb-4 mb-5 border-b border-borderSubtle">
+        <span id="modalCategoryTag" class="font-mono text-xs uppercase tracking-wider px-3 py-1 rounded-full bg-bgMain border border-borderSubtle text-spotifyGreen">
+          MUSICA
+        </span>
+        <button id="closeModalBtn" class="w-8 h-8 rounded-full bg-bgMain hover:bg-cardHover flex items-center justify-center text-neutral-400 hover:text-white">
+          ✕
+        </button>
+      </div>
+
+      <div id="modalBodyContent" class="space-y-4">
+        <!-- Popolato da JS -->
+      </div>
+
+      <div class="mt-6 pt-4 border-t border-borderSubtle flex items-center justify-between gap-3">
+        <div id="modalExternalLink"></div>
+        <button id="modalDeleteBtn" class="hidden font-mono text-xs text-red-400 hover:text-red-300 px-3 py-1.5 rounded-lg hover:bg-red-500/10 transition-colors">
+          Elimina post
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODALE ACCESSO ADMIN PROTETTO DA PASSWORD                               -->
+  <!-- ======================================================================= -->
+  <div id="adminLoginModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+    <div class="bg-cardBg border border-borderSubtle rounded-2xl max-w-md w-full p-6 sm:p-7 shadow-2xl">
+      <div class="flex items-center justify-between gap-4 pb-4 mb-5 border-b border-borderSubtle">
+        <div class="flex items-center gap-2.5">
+          <div class="w-7 h-7 rounded-lg bg-spotifyGreen/15 border border-spotifyGreen/30 flex items-center justify-center text-spotifyGreen">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+          </div>
+          <span class="font-mono text-xs font-bold uppercase tracking-wider text-white">01 // ACCESSO CONSOLE</span>
+        </div>
+        <button id="closeAdminLoginBtn" type="button" class="w-8 h-8 rounded-full bg-bgMain hover:bg-cardHover flex items-center justify-center text-neutral-400 hover:text-white transition-colors">
+          ✕
+        </button>
+      </div>
+
+      <form id="adminLoginForm" class="space-y-4">
+        <div>
+          <label for="adminPasswordInput" class="block font-mono text-[11px] uppercase tracking-wider text-neutral-400 mb-2">
+            Password proprietario
+          </label>
+          <input
+            type="password"
+            id="adminPasswordInput"
+            autocomplete="current-password"
+            placeholder="Inserisci password..."
+            class="w-full bg-bgMain border border-borderSubtle focus:border-spotifyGreen rounded-xl px-4 py-3 text-sm text-white placeholder:text-neutral-600 focus:outline-none transition-colors"
+          />
+          <p id="adminLoginError" class="hidden font-mono text-xs text-red-400 mt-2">
+            Password non corretta. Riprova.
+          </p>
+        </div>
+
+        <div class="p-3 rounded-xl bg-bgMain border border-borderSubtle flex items-center justify-between gap-2">
+          <span class="font-mono text-[11px] text-neutral-400">Password iniziale di default:</span>
+          <code class="font-mono text-xs font-bold text-spotifyGreen bg-spotifyGreen/10 px-2 py-0.5 rounded">drop2026</code>
+        </div>
+
+        <button
+          type="submit"
+          class="w-full py-3 rounded-xl bg-soundcloudOrange hover:bg-[#ff6a1f] active:scale-[0.99] text-white font-display font-bold text-sm tracking-wide transition-all shadow-[0_6px_20px_rgba(255,85,0,0.32)]"
+        >
+          Sblocca Console
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODALE CAMBIO PASSWORD ADMIN                                            -->
+  <!-- ======================================================================= -->
+  <div id="changePasswordModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+    <div class="bg-cardBg border border-borderSubtle rounded-2xl max-w-md w-full p-6 sm:p-7 shadow-2xl">
+      <div class="flex items-center justify-between gap-4 pb-4 mb-5 border-b border-borderSubtle">
+        <span class="font-mono text-xs font-bold uppercase tracking-wider text-white">IMPOSTA NUOVA PASSWORD</span>
+        <button id="closeChangePassBtn" type="button" class="w-8 h-8 rounded-full bg-bgMain hover:bg-cardHover flex items-center justify-center text-neutral-400 hover:text-white transition-colors">
+          ✕
+        </button>
+      </div>
+
+      <form id="changePasswordForm" class="space-y-4">
+        <div>
+          <label for="newPasswordInput" class="block font-mono text-[11px] uppercase tracking-wider text-neutral-400 mb-2">
+            Nuova password personale
+          </label>
+          <input
+            type="password"
+            id="newPasswordInput"
+            placeholder="Minimo 4 caratteri..."
+            class="w-full bg-bgMain border border-borderSubtle focus:border-spotifyGreen rounded-xl px-4 py-3 text-sm text-white placeholder:text-neutral-600 focus:outline-none transition-colors"
+          />
+          <p id="changePassError" class="hidden font-mono text-xs text-red-400 mt-2">
+            Inserisci una password di almeno 4 caratteri.
+          </p>
+        </div>
+
+        <button
+          type="submit"
+          class="w-full py-3 rounded-xl bg-spotifyGreen hover:opacity-90 active:scale-[0.99] text-black font-display font-bold text-sm tracking-wide transition-all"
+        >
+          Salva Nuova Password
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICA -->
+  <div id="toast" class="fixed top-20 right-5 z-50 translate-x-96 opacity-0 transition-all duration-300 pointer-events-none bg-cardBg border border-spotifyGreen/50 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-sm font-medium">
+    <span class="w-2 h-2 rounded-full bg-spotifyGreen"></span>
+    <span id="toastText">Pubblicato nel feed!</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CONTENUTI INIZIALI CURATI IN ITALIANO (6 DROP REALISTICI)
+    // =========================================================================
+    function buildArtworkSVG(variant) {
+      const themes = [
+        { bg: '#111814', c1: '#1ED760', c2: '#0B3B1E', label: 'SOUND // 01' },
+        { bg: '#1C110C', c1: '#FF5500', c2: '#4A1800', label: 'CINEMA // 35MM' },
+        { bg: '#13131A', c1: '#A855F7', c2: '#2E1065', label: 'VISUAL // ART' },
+        { bg: '#161616', c1: '#F59E0B', c2: '#451A03', label: 'ESSAY // READ' }
+      ];
+      const t = themes[variant % themes.length];
+      return `data:image/svg+xml;utf8,${encodeURIComponent(`
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+          <rect width="400" height="400" fill="${t.bg}"/>
+          <circle cx="280" cy="120" r="140" fill="${t.c2}"/>
+          <circle cx="150" cy="240" r="95" fill="${t.c1}" fill-opacity="0.88"/>
+          <rect x="28" y="28" width="344" height="344" rx="20" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="2"/>
+          <text x="44" y="346" font-family="monospace" font-size="14" font-weight="bold" fill="#ffffff" fill-opacity="0.75">${t.label}</text>
+        </svg>
+      `)}`;
+    }
+
+    function buildPosterSVG() {
+      return `data:image/svg+xml;utf8,${encodeURIComponent(`
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 450">
+          <defs>
+            <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#FF5500"/>
+              <stop offset="55%" stop-color="#1A0B05"/>
+              <stop offset="100%" stop-color="#090909"/>
+            </linearGradient>
+          </defs>
+          <rect width="300" height="450" fill="url(#g)"/>
+          <circle cx="150" cy="185" r="76" fill="#090909" fill-opacity="0.72" stroke="#FF5500" stroke-width="2"/>
+          <text x="150" y="345" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="22" letter-spacing="3" fill="#FFFFFF">LA HAINE</text>
+          <text x="150" y="372" text-anchor="middle" font-family="monospace" font-size="11" fill="#A3A3A3">MATHIEU KASSOVITZ · 1995</text>
+        </svg>
+      `)}`;
+    }
+
+    const DEFAULT_POSTS = [
+      {
+        id: 'drop-1',
+        category: 'musica',
+        title: 'ACTUAL LIFE 3 (JANUARY 1 - SEPTEMBER 9 2022)',
+        subtitle: 'Fred again..',
+        extra: 'ELECTRONIC / UK GARAGE',
+        note: 'Ogni traccia sembra un messaggio vocale mandato alle 3 di notte fuori da un club di Londra. "Danielle" e "Delilah" continuano a spaccare qualsiasi impianto.',
+        url: 'https://open.spotify.com/album/5q2i421270000000000000',
+        spotifyEmbed: 'https://open.spotify.com/embed/track/6380115100000000000000?utm_source=generator&theme=0',
+        spotifyPlayableUrl: 'https://open.spotify.com/embed/album/3ShtO5vcYa3EjR5uzAbyYY?utm_source=generator&theme=0',
+        image: buildArtworkSVG(0),
+        date: 'Oggi · 18:40'
+      },
+      {
+        id: 'drop-2',
+        category: 'film',
+        title: 'La Haine (L’odio)',
+        subtitle: 'Mathieu Kassovitz · 1995',
+        extra: '★ 5.0 / 5',
+        note: 'Bianco e nero chirurgico, camera a mano che ti trascina nelle banlieue parigine e una colonna sonora hip-hop francese che ha fatto scuola. "Jusqu’ici tout va bien."',
+        url: 'https://letterboxd.com/film/la-haine/',
+        image: buildPosterSVG(),
+        date: 'Ieri · 23:15'
+      },
+      {
+        id: 'drop-3',
+        category: 'pensieri',
+        title: '',
+        subtitle: '#notte · Appunto personale',
+        extra: '',
+        note: 'Il gusto personale non è accumulare roba a caso: è saper tagliare il 95% del rumore di fondo e tenere solo ciò che ti fa venire voglia di creare qualcosa di tuo.',
+        url: '',
+        image: '',
+        date: '26 Nov'
+      },
+      {
+        id: 'drop-4',
+        category: 'musica',
+        title: 'Nights',
+        subtitle: 'Frank Ocean · Blonde',
+        extra: 'R&B / ALTERNATIVE',
+        note: 'Quel beat switch esattamente a metà del brano (3:30) divide in due l’intero album come il passaggio dal giorno alla notte.',
+        url: 'https://open.spotify.com/track/7eqoqGkKwgOaWNNHx90uEZ',
+        spotifyPlayableUrl: 'https://open.spotify.com/embed/track/7eqoqGkKwgOaWNNHx90uEZ?utm_source=generator&theme=0',
+        image: buildArtworkSVG(2),
+        date: '24 Nov'
+      },
+      {
+        id: 'drop-5',
+        category: 'articoli',
+        title: 'Perché stiamo tornando alle community piccole e agli archivi curati a mano',
+        subtitle: 'nssmagazine.com',
+        extra: '“Gli algoritmi ti danno quello che clicchi per noia; le persone ti passano quello che ti cambia la settimana.”',
+        note: 'Ottima analisi sul ritorno dei blog personali, delle newsletter indipendenti e del curation design nella cultura streetwear e musicale.',
+        url: 'https://www.nssmag.com',
+        domain: 'nssmag.com',
+        image: '',
+        date: '21 Nov'
+      },
+      {
+        id: 'drop-6',
+        category: 'arte',
+        title: 'Architettura Brutalista & Neon',
+        subtitle: 'Studio Visivo #09',
+        extra: 'DIGITAL COLLAGE',
+        note: 'Contrasto netto tra cemento grezzo e luce arancione saturata. Riferimento perfetto per copertine e visual live.',
+        url: '',
+        image: buildArtworkSVG(1),
+        date: '18 Nov'
+      }
+    ];
+
+    // =========================================================================
+    // 2. STATO E STORAGE
+    // =========================================================================
+    const STORAGE_KEY = 'my_feed_archive_posts_v1';
+    const BRAND_KEY = 'my_feed_archive_brand_v1';
+    const ADMIN_PASS_KEY = 'my_feed_archive_admin_pass_v1';
+    const ADMIN_SESSION_KEY = 'my_feed_archive_is_admin_v1';
+    const DEFAULT_ADMIN_PASS = 'drop2026';
+
+    let posts = [];
+    let activeFilter = 'tutto';
+    let searchQuery = '';
+    let currentPlayingId = null;
+    let isAdmin = false;
+
+    // Stato temporaneo per il Tab "Incolla Link"
+    let linkDraft = {
+      url: '',
+      image: '',
+      spotifyEmbedUrl: '',
+      youtubeId: '',
+      domain: ''
+    };
+
+    // Stato temporaneo per il Tab "Carica File"
+    let uploadedImageDataUrl = '';
+
+    const CATEGORIES = [
+      { id: 'tutto', label: 'Tutto' },
+      { id: 'musica', label: 'Musica' },
+      { id: 'film', label: 'Film' },
+      { id: 'arte', label: 'Arte' },
+      { id: 'articoli', label: 'Articoli' },
+      { id: 'pensieri', label: 'Pensieri' }
+    ];
+
+    function loadState() {
+      const savedBrand = localStorage.getItem(BRAND_KEY);
+      if (savedBrand) {
+        document.getElementById('brandTitle').textContent = savedBrand;
+      }
+
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        try {
+          posts = JSON.parse(raw);
+        } catch {
+          posts = [...DEFAULT_POSTS];
+        }
+      } else {
+        posts = [...DEFAULT_POSTS];
+        savePosts();
+      }
+    }
+
+    function savePosts() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(posts));
+      const count = String(posts.length).padStart(2, '0');
+      document.getElementById('postCounterBadge').textContent = `${count} DROP`;
+    }
+
+    function getAdminPassword() {
+      return localStorage.getItem(ADMIN_PASS_KEY) || DEFAULT_ADMIN_PASS;
+    }
+
+    function checkAdminSession() {
+      isAdmin = sessionStorage.getItem(ADMIN_SESSION_KEY) === 'true';
+    }
+
+    function getComposerTemplateHtml() {
+      return `
+        <section id="dropComposer" class="card-enter bg-cardBg border border-borderSubtle rounded-2xl p-4 sm:p-6 mb-7 shadow-2xl">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div class="flex items-center gap-2.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-soundcloudOrange animate-pulse"></span>
+              <h2 class="font-display font-bold text-lg sm:text-xl tracking-tight text-white">
+                Cosa vuoi droppare oggi?
+              </h2>
+            </div>
+
+            <!-- 3 Tab Chiari e Immediati -->
+            <div class="inline-flex p-1 rounded-xl bg-bgMain border border-borderSubtle self-start sm:self-auto">
+              <button
+                type="button"
+                data-tab="link"
+                class="composer-tab active px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-cardHover text-white shadow-sm"
+              >
+                Incolla Link
+              </button>
+              <button
+                type="button"
+                data-tab="file"
+                class="composer-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-neutral-400 hover:text-white transition-all"
+              >
+                Carica File
+              </button>
+              <button
+                type="button"
+                data-tab="thought"
+                class="composer-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-neutral-400 hover:text-white transition-all"
+              >
+                Pensiero
+              </button>
+            </div>
+          </div>
+
+          <!-- TAB 1: INCOLLA LINK (Spotify, YouTube, Articoli) -->
+          <div id="panel-link" class="composer-panel space-y-4">
+            <div class="flex flex-col sm:flex-row gap-3">
+              <div class="relative flex-1">
+                <input
+                  type="url"
+                  id="linkUrlInput"
+                  placeholder="Incolla un link Spotify, YouTube o di un articolo..."
+                  class="w-full bg-bgMain border border-borderSubtle focus:border-spotifyGreen rounded-xl px-4 py-3 text-sm sm:text-base text-white placeholder:text-neutral-500 focus:outline-none transition-colors pr-24"
+                />
+                <span id="linkDetectBadge" class="hidden font-mono text-[10px] font-semibold uppercase px-2.5 py-1 rounded-md bg-spotifyGreen/15 text-spotifyGreen border border-spotifyGreen/30 absolute right-3 top-1/2 -translate-y-1/2">
+                  SPOTIFY
+                </span>
+              </div>
+              <button
+                type="button"
+                id="pasteClipboardBtn"
+                class="px-4 py-3 rounded-xl bg-cardHover hover:bg-[#282828] border border-borderSubtle text-xs font-mono uppercase tracking-wider text-neutral-300 hover:text-white transition-colors shrink-0"
+              >
+                Incolla dagli appunti
+              </button>
+            </div>
+
+            <!-- Card di Anteprima Modificabile -->
+            <div id="linkPreviewBox" class="hidden bg-bgMain border border-borderSubtle rounded-2xl p-4 transition-all">
+              <div class="flex items-center justify-between mb-3">
+                <span id="linkPreviewStatus" class="font-mono text-[11px] uppercase tracking-wider text-spotifyGreen">
+                  ● Anteprima estratta
+                </span>
+                <button type="button" id="clearLinkBtn" class="font-mono text-[11px] text-neutral-500 hover:text-white">
+                  Annulla ✕
+                </button>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                <div class="md:col-span-3 flex items-center gap-3">
+                  <div id="linkPreviewThumb" class="w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-cardBg border border-borderSubtle overflow-hidden shrink-0 flex items-center justify-center">
+                    <span class="font-mono text-xs text-neutral-500">URL</span>
+                  </div>
+                  <div class="md:hidden min-w-0">
+                    <p id="linkMobileDomain" class="font-mono text-xs text-neutral-400 truncate">link</p>
+                  </div>
+                </div>
+
+                <div class="md:col-span-9 space-y-3">
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <input
+                      type="text"
+                      id="linkTitleField"
+                      placeholder="Titolo brano, video o articolo"
+                      class="sm:col-span-2 bg-cardBg border border-borderSubtle focus:border-white rounded-xl px-3.5 py-2 text-sm font-semibold text-white focus:outline-none"
+                    />
+                    <select
+                      id="linkCategoryField"
+                      class="bg-cardBg border border-borderSubtle focus:border-white rounded-xl px-3 py-2 text-xs font-mono uppercase text-white focus:outline-none"
+                    >
+                      <option value="musica">Categoria: Musica</option>
+                      <option value="film">Categoria: Film</option>
+                      <option value="articoli">Categoria: Articoli</option>
+                      <option value="arte">Categoria: Arte</option>
+                    </select>
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="text"
+                      id="linkSubtitleField"
+                      placeholder="Artista, canale o fonte"
+                      class="bg-cardBg border border-borderSubtle focus:border-white rounded-xl px-3.5 py-2 text-xs text-neutral-300 focus:outline-none"
+                    />
+                    <input
+                      type="text"
+                      id="linkExtraField"
+                      placeholder="Tag, voto (es. 4.5/5) o citazione"
+                      class="bg-cardBg border border-borderSubtle focus:border-white rounded-xl px-3.5 py-2 text-xs text-neutral-300 focus:outline-none"
+                    />
+                  </div>
+
+                  <div class="flex flex-col sm:flex-row gap-2.5">
+                    <input
+                      type="text"
+                      id="linkNoteField"
+                      placeholder="Aggiungi il tuo commento personale (opzionale)..."
+                      class="flex-1 bg-cardBg border border-borderSubtle focus:border-white rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      id="publishLinkBtn"
+                      class="px-6 py-2.5 rounded-xl bg-soundcloudOrange hover:bg-[#ff6a1f] active:scale-[0.98] text-white font-display font-bold text-sm tracking-wide transition-all shadow-[0_6px_20px_rgba(255,85,0,0.32)] shrink-0"
+                    >
+                      Pubblica
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 2: CARICA FILE -->
+          <div id="panel-file" class="composer-panel hidden space-y-4">
+            <div
+              id="fileDropZone"
+              class="border-2 border-dashed border-borderSubtle hover:border-soundcloudOrange rounded-2xl p-6 text-center bg-bgMain transition-colors cursor-pointer"
+            >
+              <input type="file" id="filePickerInput" accept="image/*" class="hidden" />
+              <div id="fileDropPrompt" class="space-y-2">
+                <div class="w-11 h-11 rounded-full bg-cardBg border border-borderSubtle mx-auto flex items-center justify-center text-soundcloudOrange">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="17 8 12 3 7 8"></polyline>
+                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                  </svg>
+                </div>
+                <p class="text-sm font-semibold text-white">
+                  Trascina qui un'immagine, un poster o una copertina, oppure <span class="text-soundcloudOrange underline">sfoglia dal dispositivo</span>
+                </p>
+                <p class="font-mono text-[11px] text-neutral-500">
+                  JPG, PNG, WEBP · Puoi anche incollare con Ctrl+V / Cmd+V
+                </p>
+              </div>
+
+              <div id="filePreviewContent" class="hidden text-left">
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                  <div class="md:col-span-3">
+                    <img id="uploadedImgPreview" src="" alt="Anteprima" class="w-full h-36 object-cover rounded-xl border border-borderSubtle" />
+                  </div>
+                  <div class="md:col-span-9 space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <input
+                        type="text"
+                        id="fileTitleField"
+                        placeholder="Titolo opera, film o disco"
+                        class="sm:col-span-2 bg-cardBg border border-borderSubtle focus:border-white rounded-xl px-3.5 py-2 text-sm font-semibold text-white focus:outline-none"
+                      />
+                      <select
+                        id="fileCategoryField"
+                        class="bg-cardBg border border-borderSubtle focus:border-white rounded-xl px-3 py-2 text-xs font-mono uppercase text-white focus:outline-none"
+                      >
+                        <option value="arte">Categoria: Arte</option>
+                        <option value="film">Categoria: Film</option>
+                        <option value="musica">Categoria: Musica</option>
+                      </select>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <input
+                        type="text"
+                        id="fileSubtitleField"
+                        placeholder="Autore, regista o artista"
+                        class="bg-cardBg border border-borderSubtle focus:border-white rounded-xl px-3.5 py-2 text-xs text-neutral-300 focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        id="fileExtraField"
+                        placeholder="Voto (es. 4.8/5) o tecnica/anno"
+                        class="bg-cardBg border border-borderSubtle focus:border-white rounded-xl px-3.5 py-2 text-xs text-neutral-300 focus:outline-none"
+                      />
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row gap-2.5">
+                      <input
+                        type="text"
+                        id="fileNoteField"
+                        placeholder="Scrivi una nota o perché ti colpisce..."
+                        class="flex-1 bg-cardBg border border-borderSubtle focus:border-white rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        id="publishFileBtn"
+                        class="px-6 py-2.5 rounded-xl bg-soundcloudOrange hover:bg-[#ff6a1f] active:scale-[0.98] text-white font-display font-bold text-sm tracking-wide transition-all shadow-[0_6px_20px_rgba(255,85,0,0.32)] shrink-0"
+                      >
+                        Carica & Pubblica
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 3: PENSIERO VELOCE -->
+          <div id="panel-thought" class="composer-panel hidden space-y-3">
+            <textarea
+              id="thoughtBodyField"
+              rows="3"
+              placeholder="Butta giù un pensiero, una frase di un libro o una riflessione notturna..."
+              class="w-full bg-bgMain border border-borderSubtle focus:border-soundcloudOrange rounded-2xl p-4 text-base text-white placeholder:text-neutral-500 focus:outline-none resize-none transition-colors"
+            ></textarea>
+
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <input
+                type="text"
+                id="thoughtAuthorField"
+                placeholder="Tag o contesto (es. #notte, Appunto personale)"
+                class="sm:w-72 bg-bgMain border border-borderSubtle focus:border-white rounded-xl px-3.5 py-2 text-xs font-mono text-neutral-300 focus:outline-none"
+              />
+
+              <button
+                type="button"
+                id="publishThoughtBtn"
+                class="px-6 py-2.5 rounded-xl bg-soundcloudOrange hover:bg-[#ff6a1f] active:scale-[0.98] text-white font-display font-bold text-sm tracking-wide transition-all shadow-[0_6px_20px_rgba(255,85,0,0.32)] self-end sm:self-auto"
+              >
+                Pubblica Pensiero
+              </button>
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    function syncAdminUI() {
+      const mount = document.getElementById('adminComposerMount');
+      const headerControls = document.getElementById('adminHeaderControls');
+      const brandTitle = document.getElementById('brandTitle');
+      const triggerBtn = document.getElementById('secretAdminTrigger');
+
+      if (isAdmin) {
+        headerControls.classList.remove('hidden');
+        headerControls.classList.add('flex');
+        brandTitle.setAttribute('contenteditable', 'true');
+        brandTitle.classList.add('cursor-text');
+        brandTitle.title = 'Clicca per personalizzare il nome del tuo feed';
+        triggerBtn.classList.add('hidden');
+
+        if (!document.getElementById('dropComposer')) {
+          mount.innerHTML = getComposerTemplateHtml();
+          bindComposerEvents();
+        }
+      } else {
+        headerControls.classList.add('hidden');
+        headerControls.classList.remove('flex');
+        brandTitle.setAttribute('contenteditable', 'false');
+        brandTitle.classList.remove('cursor-text');
+        brandTitle.title = brandTitle.textContent;
+        triggerBtn.classList.remove('hidden');
+        mount.innerHTML = '';
+      }
+    }
+
+    // =========================================================================
+    // 3. PARSING LINK & ESTRAZIONE METADATI (SPOTIFY oEMBED, YOUTUBE, OG)
+    // =========================================================================
+    function extractSpotify(url) {
+      const m = url.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?(track|album|playlist|episode)\/([a-zA-Z0-9]+)/);
+      if (!m) return null;
+      return {
+        type: m[1],
+        id: m[2],
+        cleanUrl: `https://open.spotify.com/${m[1]}/${m[2]}`,
+        embedUrl: `https://open.spotify.com/embed/${m[1]}/${m[2]}?utm_source=generator&theme=0`
+      };
+    }
+
+    function extractYouTubeId(url) {
+      const m = url.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/);
+      return m ? m[1] : null;
+    }
+
+    function isValidUrl(str) {
+      try {
+        const u = new URL(str.trim());
+        return u.protocol === 'http:' || u.protocol === 'https:';
+      } catch {
+        return false;
+      }
+    }
+
+    async function analyzeUrl(rawUrl) {
+      const url = rawUrl.trim();
+      const previewBox = document.getElementById('linkPreviewBox');
+      const badge = document.getElementById('linkDetectBadge');
+      const statusEl = document.getElementById('linkPreviewStatus');
+      const thumbEl = document.getElementById('linkPreviewThumb');
+
+      if (!isValidUrl(url)) {
+        previewBox.classList.add('hidden');
+        badge.classList.add('hidden');
+        return;
+      }
+
+      linkDraft = { url, image: '', spotifyEmbedUrl: '', youtubeId: '', domain: '' };
+      previewBox.classList.remove('hidden');
+
+      // A) SPOTIFY
+      const spotify = extractSpotify(url);
+      if (spotify) {
+        badge.textContent = 'SPOTIFY';
+        badge.className = 'font-mono text-[10px] font-bold uppercase px-2.5 py-1 rounded-md bg-spotifyGreen/20 text-spotifyGreen border border-spotifyGreen/40 absolute right-3 top-1/2 -translate-y-1/2';
+        badge.classList.remove('hidden');
+
+        document.getElementById('linkCategoryField').value = 'musica';
+        linkDraft.spotifyEmbedUrl = spotify.embedUrl;
+        statusEl.textContent = '● Connessione a Spotify oEmbed...';
+
+        try {
+          const res = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(spotify.cleanUrl)}`);
+          if (res.ok) {
+            const data = await res.json();
+            linkDraft.image = data.thumbnail_url || '';
+            document.getElementById('linkTitleField').value = data.title || 'Brano Spotify';
+            document.getElementById('linkSubtitleField').value = 'Spotify · ' + spotify.type.toUpperCase();
+            document.getElementById('linkExtraField').value = spotify.type.toUpperCase();
+            statusEl.textContent = '● Brano / Album Spotify pronto al play';
+            if (linkDraft.image) {
+              thumbEl.innerHTML = `<img src="${linkDraft.image}" alt="" class="w-full h-full object-cover" />`;
+            }
+          }
+        } catch {
+          document.getElementById('linkTitleField').value = 'Traccia Spotify';
+          document.getElementById('linkSubtitleField').value = 'Spotify';
+          statusEl.textContent = '● Link Spotify riconosciuto';
+        }
+        return;
+      }
+
+      // B) YOUTUBE
+      const ytId = extractYouTubeId(url);
+      if (ytId) {
+        badge.textContent = 'YOUTUBE';
+        badge.className = 'font-mono text-[10px] font-bold uppercase px-2.5 py-1 rounded-md bg-red-500/20 text-red-400 border border-red-500/40 absolute right-3 top-1/2 -translate-y-1/2';
+        badge.classList.remove('hidden');
+
+        const isFilm = /trailer|cinema|film|movie|scene/i.test(url);
+        document.getElementById('linkCategoryField').value = isFilm ? 'film' : 'musica';
+        linkDraft.youtubeId = ytId;
+        linkDraft.image = `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`;
+        thumbEl.innerHTML = `<img src="${linkDraft.image}" alt="" class="w-full h-full object-cover" />`;
+        statusEl.textContent = '● Estrazione video YouTube...';
+
+        try {
+          const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`);
+          if (res.ok) {
+            const data = await res.json();
+            document.getElementById('linkTitleField').value = data.title || 'Video YouTube';
+            document.getElementById('linkSubtitleField').value = data.author_name || 'YouTube';
+            statusEl.textContent = '● Video YouTube HD pronto';
+          }
+        } catch {
+          document.getElementById('linkTitleField').value = 'Video YouTube';
+          document.getElementById('linkSubtitleField').value = 'YouTube';
+        }
+        return;
+      }
+
+      // C) ARTICOLO / LINK GENERICO OPEN GRAPH
+      const parsed = new URL(url);
+      const domain = parsed.hostname.replace(/^www\./, '');
+      linkDraft.domain = domain;
+      document.getElementById('linkCategoryField').value = 'articoli';
+
+      badge.textContent = 'ARTICOLO';
+      badge.className = 'font-mono text-[10px] font-bold uppercase px-2.5 py-1 rounded-md bg-soundcloudOrange/20 text-soundcloudOrange border border-soundcloudOrange/40 absolute right-3 top-1/2 -translate-y-1/2';
+      badge.classList.remove('hidden');
+
+      const favicon = `https://www.google.com/s2/favicons?domain=${domain}&sz=128`;
+      thumbEl.innerHTML = `<img src="${favicon}" alt="" class="w-9 h-9 object-contain" />`;
+      document.getElementById('linkMobileDomain').textContent = domain;
+      statusEl.textContent = `● Lettura metadati da ${domain}...`;
+
+      try {
+        const res = await fetch(`https://api.microlink.io/?url=${encodeURIComponent(url)}`);
+        if (res.ok) {
+          const json = await res.json();
+          const data = json?.data || {};
+          document.getElementById('linkTitleField').value = data.title || `Articolo da ${domain}`;
+          document.getElementById('linkSubtitleField').value = data.publisher || domain;
+          if (data.description) {
+            document.getElementById('linkExtraField').value = `“${data.description.slice(0, 130)}${data.description.length > 130 ? '…' : ''}”`;
+          }
+          if (data.image?.url) {
+            linkDraft.image = data.image.url;
+            thumbEl.innerHTML = `<img src="${data.image.url}" alt="" class="w-full h-full object-cover" />`;
+          }
+          statusEl.textContent = '● Anteprima articolo estratta';
+        }
+      } catch {
+        document.getElementById('linkTitleField').value = `Articolo su ${domain}`;
+        document.getElementById('linkSubtitleField').value = domain;
+        statusEl.textContent = '● Link pronto per la pubblicazione';
+      }
+    }
+
+    function resetLinkComposer() {
+      document.getElementById('linkUrlInput').value = '';
+      document.getElementById('linkTitleField').value = '';
+      document.getElementById('linkSubtitleField').value = '';
+      document.getElementById('linkExtraField').value = '';
+      document.getElementById('linkNoteField').value = '';
+      document.getElementById('linkPreviewBox').classList.add('hidden');
+      document.getElementById('linkDetectBadge').classList.add('hidden');
+      linkDraft = { url: '', image: '', spotifyEmbedUrl: '', youtubeId: '', domain: '' };
+    }
+
+    // =========================================================================
+    // 4. UPLOAD FILE & COMPRESSIONE IMMAGINE
+    // =========================================================================
+    function handleImageFile(file) {
+      if (!file || !file.type.startsWith('image/')) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 1100;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          uploadedImageDataUrl = canvas.toDataURL('image/webp', 0.85);
+
+          document.getElementById('uploadedImgPreview').src = uploadedImageDataUrl;
+          document.getElementById('fileDropPrompt').classList.add('hidden');
+          document.getElementById('filePreviewContent').classList.remove('hidden');
+
+          const cleanName = file.name ? file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ') : 'Nuovo Drop Visivo';
+          document.getElementById('fileTitleField').value = cleanName;
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetFileComposer() {
+      uploadedImageDataUrl = '';
+      document.getElementById('filePickerInput').value = '';
+      document.getElementById('fileTitleField').value = '';
+      document.getElementById('fileSubtitleField').value = '';
+      document.getElementById('fileExtraField').value = '';
+      document.getElementById('fileNoteField').value = '';
+      document.getElementById('fileDropPrompt').classList.remove('hidden');
+      document.getElementById('filePreviewContent').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 5. MINI-PLAYER FISSO IN BASSO (SPOTIFY / YOUTUBE)
+    // =========================================================================
+    function playInBottomBar(event, postId) {
+      event.stopPropagation();
+      const post = posts.find(p => p.id === postId);
+      if (!post) return;
+
+      const bar = document.getElementById('bottomMiniPlayer');
+      const wrapper = document.getElementById('playerEmbedWrapper');
+      currentPlayingId = postId;
+
+      if (post.spotifyPlayableUrl) {
+        wrapper.innerHTML = `
+          <iframe
+            style="border-radius:12px"
+            src="${post.spotifyPlayableUrl}"
+            width="100%"
+            height="80"
+            frameBorder="0"
+            allowfullscreen=""
+            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+            loading="lazy"
+          ></iframe>
+        `;
+      } else if (post.youtubeId) {
+        wrapper.innerHTML = `
+          <div class="flex items-center gap-3">
+            <iframe
+              width="142"
+              height="80"
+              class="rounded-lg shrink-0"
+              src="https://www.youtube.com/embed/${post.youtubeId}?autoplay=1"
+              frameborder="0"
+              allow="autoplay; encrypted-media"
+              allowfullscreen
+            ></iframe>
+            <div class="min-w-0">
+              <p class="font-display font-bold text-sm text-white truncate">${escapeHtml(post.title)}</p>
+              <p class="font-mono text-xs text-spotifyGreen truncate">${escapeHtml(post.subtitle || 'YouTube')}</p>
+            </div>
+          </div>
+        `;
+      } else if (post.url) {
+        window.open(post.url, '_blank', 'noopener,noreferrer');
+        return;
+      }
+
+      bar.classList.remove('translate-y-full');
+      renderFeed();
+    }
+
+    function closeBottomPlayer() {
+      const bar = document.getElementById('bottomMiniPlayer');
+      const wrapper = document.getElementById('playerEmbedWrapper');
+      bar.classList.add('translate-y-full');
+      currentPlayingId = null;
+      setTimeout(() => { wrapper.innerHTML = ''; }, 300);
+      renderFeed();
+    }
+
+    // =========================================================================
+    // 6. RENDERING FILTRI & FEED MASONRY
+    // =========================================================================
+    function renderFilters() {
+      const container = document.getElementById('filterPills');
+      container.innerHTML = CATEGORIES.map(cat => {
+        const isActive = activeFilter === cat.id;
+        const count = cat.id === 'tutto'
+          ? posts.length
+          : posts.filter(p => p.category === cat.id).length;
+
+        const btnStyle = isActive
+          ? 'bg-spotifyGreen text-black font-bold shadow-[0_0_16px_rgba(30,215,96,0.28)]'
+          : 'bg-cardBg hover:bg-cardHover text-neutral-300 border border-borderSubtle font-medium';
+
+        return `
+          <button
+            onclick="selectFilter('${cat.id}')"
+            class="px-4 py-2 rounded-full text-xs sm:text-sm whitespace-nowrap transition-all flex items-center gap-2 ${btnStyle}"
+          >
+            <span>${cat.label}</span>
+            <span class="font-mono text-[11px] opacity-75">${count}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectFilter(catId) {
+      activeFilter = catId;
+      renderFilters();
+      renderFeed();
+    }
+
+    function renderFeed() {
+      const grid = document.getElementById('feedGrid');
+      const empty = document.getElementById('emptyState');
+      const q = searchQuery.toLowerCase().trim();
+
+      const filtered = posts.filter(p => {
+        const catOk = activeFilter === 'tutto' || p.category === activeFilter;
+        const textOk = !q ||
+          (p.title && p.title.toLowerCase().includes(q)) ||
+          (p.subtitle && p.subtitle.toLowerCase().includes(q)) ||
+          (p.note && p.note.toLowerCase().includes(q)) ||
+          (p.extra && p.extra.toLowerCase().includes(q));
+        return catOk && textOk;
+      });
+
+      if (filtered.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      grid.innerHTML = filtered.map((post, i) => buildCardHtml(post, i)).join('');
+    }
+
+    function buildCardHtml(post, index) {
+      const delay = `animation-delay: ${Math.min(index * 40, 320)}ms`;
+      const isPlaying = currentPlayingId === post.id;
+
+      // 1. CARD MUSICA (Copertina quadrata + Play Button verde Spotify flottante)
+      if (post.category === 'musica') {
+        const canPlay = Boolean(post.spotifyPlayableUrl || post.youtubeId || post.url);
+        return `
+          <article
+            onclick="openDetailModal('${post.id}')"
+            style="${delay}"
+            class="card-enter music-card ${isPlaying ? 'is-playing ring-1 ring-spotifyGreen' : ''} break-inside-avoid bg-cardBg hover:bg-cardHover border border-borderSubtle rounded-2xl p-4 transition-all duration-200 cursor-pointer group"
+          >
+            <div class="relative aspect-square w-full rounded-xl overflow-hidden bg-bgMain mb-3.5 border border-borderSubtle">
+              <img
+                src="${escapeHtml(post.image || buildArtworkSVG(index))}"
+                alt="${escapeHtml(post.title)}"
+                onerror="this.src='${buildArtworkSVG(index)}'"
+                class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+              />
+              <span class="absolute top-3 left-3 font-mono text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-md text-spotifyGreen border border-white/10">
+                ● MUSICA
+              </span>
+              ${canPlay ? `
+                <button
+                  onclick="playInBottomBar(event, '${post.id}')"
+                  title="Riproduci nel mini-player"
+                  class="play-fab absolute bottom-3 right-3 w-12 h-12 rounded-full bg-spotifyGreen hover:scale-105 active:scale-95 text-black flex items-center justify-center shadow-[0_8px_24px_rgba(0,0,0,0.65)]"
+                >
+                  <svg class="w-5 h-5 translate-x-0.5" fill="currentColor" viewBox="0 0 24 24">
+                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                  </svg>
+                </button>
+              ` : ''}
+            </div>
+
+            <div class="flex items-start justify-between gap-2 mb-1">
+              <h3 class="font-display font-bold text-lg leading-snug text-white group-hover:text-spotifyGreen transition-colors">
+                ${escapeHtml(post.title)}
+              </h3>
+            </div>
+            <p class="text-xs font-semibold text-neutral-400 mb-2.5">${escapeHtml(post.subtitle)}</p>
+
+            ${post.note ? `<p class="text-sm text-neutral-300 leading-relaxed mb-3">${escapeHtml(post.note)}</p>` : ''}
+
+            <div class="flex items-center justify-between pt-2.5 border-t border-borderSubtle font-mono text-[11px] text-neutral-500">
+              <span>${escapeHtml(post.extra || 'TRACK')}</span>
+              <span>${escapeHtml(post.date)}</span>
+            </div>
+          </article>
+        `;
+      }
+
+      // 2. CARD FILM (Locandina verticale + Badge voto)
+      if (post.category === 'film') {
+        return `
+          <article
+            onclick="openDetailModal('${post.id}')"
+            style="${delay}"
+            class="card-enter break-inside-avoid bg-cardBg hover:bg-cardHover border border-borderSubtle rounded-2xl p-4 transition-all duration-200 cursor-pointer group"
+          >
+            <div class="flex gap-4 mb-3.5">
+              <div class="w-24 sm:w-28 aspect-[2/3] rounded-xl overflow-hidden bg-bgMain border border-borderSubtle shrink-0">
+                <img
+                  src="${escapeHtml(post.image || buildPosterSVG())}"
+                  alt="${escapeHtml(post.title)}"
+                  onerror="this.src='${buildPosterSVG()}'"
+                  class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                />
+              </div>
+              <div class="min-w-0 flex-1 flex flex-col justify-between py-0.5">
+                <div>
+                  <div class="flex items-center gap-2 mb-2 flex-wrap">
+                    <span class="font-mono text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-full bg-soundcloudOrange/15 text-soundcloudOrange border border-soundcloudOrange/30">
+                      FILM
+                    </span>
+                    ${post.extra ? `
+                      <span class="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-bgMain text-amber-400 border border-borderSubtle">
+                        ${escapeHtml(post.extra)}
+                      </span>
+                    ` : ''}
+                  </div>
+                  <h3 class="font-display font-bold text-xl leading-tight text-white mb-1">${escapeHtml(post.title)}</h3>
+                  <p class="text-xs text-neutral-400 font-medium">${escapeHtml(post.subtitle)}</p>
+                </div>
+                <span class="font-mono text-[11px] text-neutral-500 mt-2">${escapeHtml(post.date)}</span>
+              </div>
+            </div>
+            ${post.note ? `<p class="text-sm text-neutral-300 leading-relaxed pt-3 border-t border-borderSubtle">${escapeHtml(post.note)}</p>` : ''}
+          </article>
+        `;
+      }
+
+      // 3. CARD ARTE (Immagine full-bleed con didascalia minimal)
+      if (post.category === 'arte') {
+        return `
+          <article
+            onclick="openDetailModal('${post.id}')"
+            style="${delay}"
+            class="card-enter break-inside-avoid bg-cardBg hover:bg-cardHover border border-borderSubtle rounded-2xl overflow-hidden transition-all duration-200 cursor-pointer group"
+          >
+            <div class="relative w-full bg-bgMain">
+              <img
+                src="${escapeHtml(post.image || buildArtworkSVG(1))}"
+                alt="${escapeHtml(post.title)}"
+                onerror="this.src='${buildArtworkSVG(1)}'"
+                class="w-full h-auto block group-hover:scale-[1.02] transition-transform duration-500"
+              />
+              <span class="absolute top-3 left-3 font-mono text-[10px] font-semibold uppercase px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-md text-purple-300 border border-white/10">
+                ARTE
+              </span>
+            </div>
+            <div class="p-4">
+              <div class="flex items-baseline justify-between gap-2 mb-1">
+                <h3 class="font-display font-bold text-base text-white">${escapeHtml(post.title || 'Visual Drop')}</h3>
+                <span class="font-mono text-[10px] text-neutral-500 shrink-0">${escapeHtml(post.date)}</span>
+              </div>
+              ${post.subtitle ? `<p class="text-xs text-neutral-400 mb-2">${escapeHtml(post.subtitle)}</p>` : ''}
+              ${post.note ? `<p class="text-sm text-neutral-300 leading-relaxed">${escapeHtml(post.note)}</p>` : ''}
+            </div>
+          </article>
+        `;
+      }
+
+      // 4. CARD ARTICOLO (Anteprima con dominio, titolo, estratto evidenziato e link)
+      if (post.category === 'articoli') {
+        return `
+          <article
+            onclick="openDetailModal('${post.id}')"
+            style="${delay}"
+            class="card-enter break-inside-avoid bg-cardBg hover:bg-cardHover border border-borderSubtle rounded-2xl p-5 transition-all duration-200 cursor-pointer group"
+          >
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <span class="font-mono text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30">
+                ARTICOLO · ${escapeHtml(post.domain || post.subtitle || 'WEB')}
+              </span>
+              <span class="font-mono text-[11px] text-neutral-500">${escapeHtml(post.date)}</span>
+            </div>
+
+            ${post.image ? `
+              <div class="w-full h-36 rounded-xl overflow-hidden mb-3.5 border border-borderSubtle">
+                <img src="${escapeHtml(post.image)}" alt="" onerror="this.parentElement.style.display='none'" class="w-full h-full object-cover" />
+              </div>
+            ` : ''}
+
+            <h3 class="font-display font-bold text-lg sm:text-xl leading-snug text-white group-hover:text-soundcloudOrange transition-colors mb-3">
+              ${escapeHtml(post.title)}
+            </h3>
+
+            ${post.extra ? `
+              <blockquote class="border-l-2 border-soundcloudOrange pl-3 py-1 my-3 text-sm italic text-neutral-200 bg-bgMain/60 rounded-r-lg">
+                ${escapeHtml(post.extra)}
+              </blockquote>
+            ` : ''}
+
+            ${post.note ? `<p class="text-sm text-neutral-400 leading-relaxed mb-3">${escapeHtml(post.note)}</p>` : ''}
+
+            <div class="pt-3 border-t border-borderSubtle flex items-center justify-between text-xs font-mono text-neutral-400">
+              <span>Leggi scheda</span>
+              <span class="group-hover:translate-x-1 transition-transform text-soundcloudOrange">↗</span>
+            </div>
+          </article>
+        `;
+      }
+
+      // 5. CARD PENSIERO (Tipografia bold grande su sfondo scuro con accento arancione/verde)
+      return `
+        <article
+          onclick="openDetailModal('${post.id}')"
+          style="${delay}"
+          class="card-enter break-inside-avoid bg-gradient-to-br from-[#181818] to-[#101010] hover:from-[#202020] hover:to-[#141414] border border-borderSubtle rounded-2xl p-6 transition-all duration-200 cursor-pointer relative overflow-hidden"
+        >
+          <div class="w-10 h-1 rounded-full bg-gradient-to-r from-soundcloudOrange to-spotifyGreen mb-4"></div>
+          <p class="font-display font-bold text-xl sm:text-2xl leading-snug text-white mb-5">
+            “${escapeHtml(post.note)}”
+          </p>
+          <div class="flex items-center justify-between font-mono text-[11px] text-neutral-400 pt-3 border-t border-borderSubtle">
+            <span class="text-spotifyGreen">${escapeHtml(post.subtitle || 'PENSIERO')}</span>
+            <span>${escapeHtml(post.date)}</span>
+          </div>
+        </article>
+      `;
+    }
+
+    // =========================================================================
+    // 7. MODALE DETTAGLIO & ELIMINAZIONE
+    // =========================================================================
+    function openDetailModal(id) {
+      const post = posts.find(p => p.id === id);
+      if (!post) return;
+
+      const modal = document.getElementById('detailModal');
+      document.getElementById('modalCategoryTag').textContent = `${post.category.toUpperCase()} · ${post.date}`;
+
+      let mediaBlock = '';
+      if (post.spotifyPlayableUrl) {
+        mediaBlock = `
+          <iframe style="border-radius:12px" src="${post.spotifyPlayableUrl}" width="100%" height="152" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+        `;
+      } else if (post.youtubeId) {
+        mediaBlock = `
+          <div class="aspect-video w-full rounded-xl overflow-hidden border border-borderSubtle">
+            <iframe width="100%" height="100%" src="https://www.youtube.com/embed/${post.youtubeId}" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+          </div>
+        `;
+      } else if (post.image) {
+        mediaBlock = `
+          <img src="${escapeHtml(post.image)}" alt="" class="max-h-96 w-auto mx-auto rounded-xl border border-borderSubtle object-contain" />
+        `;
+      }
+
+      document.getElementById('modalBodyContent').innerHTML = `
+        ${mediaBlock}
+        ${post.title ? `<h2 class="font-display font-bold text-2xl sm:text-3xl text-white leading-tight">${escapeHtml(post.title)}</h2>` : ''}
+        ${post.subtitle ? `<p class="text-sm font-semibold text-spotifyGreen">${escapeHtml(post.subtitle)}</p>` : ''}
+        ${post.extra ? `<div class="inline-block font-mono text-xs px-3 py-1 rounded-lg bg-bgMain border border-borderSubtle text-neutral-300">${escapeHtml(post.extra)}</div>` : ''}
+        ${post.note ? `<p class="text-base text-neutral-200 leading-relaxed whitespace-pre-line pt-2">${escapeHtml(post.note)}</p>` : ''}
+      `;
+
+      document.getElementById('modalExternalLink').innerHTML = post.url
+        ? `<a href="${escapeHtml(post.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-soundcloudOrange text-white font-display font-bold text-xs uppercase tracking-wider hover:opacity-90">Apri fonte originale ↗</a>`
+        : `<span class="font-mono text-xs text-neutral-500">${isAdmin ? 'Salvato in locale' : 'Archivio personale'}</span>`;
+
+      const deleteBtn = document.getElementById('modalDeleteBtn');
+      if (isAdmin) {
+        deleteBtn.classList.remove('hidden');
+        deleteBtn.onclick = () => {
+          posts = posts.filter(p => p.id !== id);
+          if (currentPlayingId === id) closeBottomPlayer();
+          savePosts();
+          renderFilters();
+          renderFeed();
+          closeDetailModal();
+          showToast('Post rimosso dal feed');
+        };
+      } else {
+        deleteBtn.classList.add('hidden');
+        deleteBtn.onclick = null;
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeDetailModal() {
+      const modal = document.getElementById('detailModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // =========================================================================
+    // 8. UTILITY & EVENT LISTENERS
+    // =========================================================================
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function formatTodayLabel() {
+      const now = new Date();
+      const months = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      return `${now.getDate()} ${months[now.getMonth()]} · ${hh}:${mm}`;
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      toast.classList.remove('translate-x-96', 'opacity-0');
+      setTimeout(() => {
+        toast.classList.add('translate-x-96', 'opacity-0');
+      }, 2600);
+    }
+
+    function switchComposerTab(tabName) {
+      document.querySelectorAll('.composer-tab').forEach(btn => {
+        if (btn.dataset.tab === tabName) {
+          btn.className = 'composer-tab active px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-cardHover text-white shadow-sm';
+        } else {
+          btn.className = 'composer-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-neutral-400 hover:text-white transition-all';
+        }
+      });
+
+      document.querySelectorAll('.composer-panel').forEach(panel => {
+        panel.classList.add('hidden');
+      });
+      const activePanel = document.getElementById(`panel-${tabName}`);
+      if (activePanel) activePanel.classList.remove('hidden');
+    }
+
+    function bindComposerEvents() {
+      // Switch Tab Composer
+      document.querySelectorAll('.composer-tab').forEach(btn => {
+        btn.addEventListener('click', () => switchComposerTab(btn.dataset.tab));
+      });
+
+      // Tab 1: Input URL con debounce
+      let urlTimer = null;
+      document.getElementById('linkUrlInput').addEventListener('input', (e) => {
+        clearTimeout(urlTimer);
+        urlTimer = setTimeout(() => analyzeUrl(e.target.value), 220);
+      });
+
+      document.getElementById('pasteClipboardBtn').addEventListener('click', async () => {
+        try {
+          const text = await navigator.clipboard.readText();
+          if (text) {
+            document.getElementById('linkUrlInput').value = text;
+            analyzeUrl(text);
+          }
+        } catch {
+          document.getElementById('linkUrlInput').focus();
+          showToast('Premi Ctrl+V / Cmd+V nel campo link');
+        }
+      });
+
+      document.getElementById('clearLinkBtn').addEventListener('click', resetLinkComposer);
+
+      document.getElementById('publishLinkBtn').addEventListener('click', () => {
+        if (!isAdmin) return;
+        const title = document.getElementById('linkTitleField').value.trim();
+        const category = document.getElementById('linkCategoryField').value;
+        const subtitle = document.getElementById('linkSubtitleField').value.trim();
+        const extra = document.getElementById('linkExtraField').value.trim();
+        const note = document.getElementById('linkNoteField').value.trim();
+
+        if (!title && !linkDraft.url) {
+          showToast('Incolla prima un link valido');
+          return;
+        }
+
+        const newPost = {
+          id: 'drop-' + Date.now(),
+          category,
+          title: title || 'Nuovo Link',
+          subtitle: subtitle || linkDraft.domain || 'Web',
+          extra,
+          note,
+          url: linkDraft.url,
+          spotifyPlayableUrl: linkDraft.spotifyEmbedUrl,
+          youtubeId: linkDraft.youtubeId,
+          domain: linkDraft.domain,
+          image: linkDraft.image,
+          date: formatTodayLabel()
+        };
+
+        posts.unshift(newPost);
+        savePosts();
+        resetLinkComposer();
+        activeFilter = 'tutto';
+        renderFilters();
+        renderFeed();
+        showToast('Link pubblicato nel feed!');
+      });
+
+      // Tab 2: Drag & Drop + Selezione File
+      const dropZone = document.getElementById('fileDropZone');
+      const fileInput = document.getElementById('filePickerInput');
+
+      dropZone.addEventListener('click', (e) => {
+        if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT' && e.target.tagName !== 'BUTTON') {
+          fileInput.click();
+        }
+      });
+
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleImageFile(e.target.files[0]);
+        }
+      });
+
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('border-soundcloudOrange', 'bg-cardHover');
+      });
+
+      dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('border-soundcloudOrange', 'bg-cardHover');
+      });
+
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('border-soundcloudOrange', 'bg-cardHover');
+        if (e.dataTransfer?.files && e.dataTransfer.files[0]) {
+          handleImageFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      document.getElementById('publishFileBtn').addEventListener('click', () => {
+        if (!isAdmin) return;
+        if (!uploadedImageDataUrl) {
+          showToast('Seleziona prima un file immagine');
+          return;
+        }
+        const title = document.getElementById('fileTitleField').value.trim() || 'Visual Drop';
+        const category = document.getElementById('fileCategoryField').value;
+        const subtitle = document.getElementById('fileSubtitleField').value.trim();
+        const extra = document.getElementById('fileExtraField').value.trim();
+        const note = document.getElementById('fileNoteField').value.trim();
+
+        posts.unshift({
+          id: 'drop-' + Date.now(),
+          category,
+          title,
+          subtitle,
+          extra,
+          note,
+          url: '',
+          image: uploadedImageDataUrl,
+          date: formatTodayLabel()
+        });
+
+        savePosts();
+        resetFileComposer();
+        activeFilter = 'tutto';
+        renderFilters();
+        renderFeed();
+        showToast('Immagine caricata e pubblicata!');
+      });
+
+      // Tab 3: Pensiero Veloce
+      document.getElementById('publishThoughtBtn').addEventListener('click', () => {
+        if (!isAdmin) return;
+        const body = document.getElementById('thoughtBodyField').value.trim();
+        const author = document.getElementById('thoughtAuthorField').value.trim();
+
+        if (!body) {
+          showToast('Scrivi qualcosa prima di pubblicare');
+          return;
+        }
+
+        posts.unshift({
+          id: 'drop-' + Date.now(),
+          category: 'pensieri',
+          title: '',
+          subtitle: author || '#pensiero · Nota personale',
+          extra: '',
+          note: body,
+          url: '',
+          image: '',
+          date: formatTodayLabel()
+        });
+
+        document.getElementById('thoughtBodyField').value = '';
+        document.getElementById('thoughtAuthorField').value = '';
+        savePosts();
+        activeFilter = 'tutto';
+        renderFilters();
+        renderFeed();
+        showToast('Pensiero droppato!');
+      });
+    }
+
+    function openAdminLoginModal() {
+      const modal = document.getElementById('adminLoginModal');
+      const input = document.getElementById('adminPasswordInput');
+      const err = document.getElementById('adminLoginError');
+      err.classList.add('hidden');
+      input.value = '';
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => input.focus(), 60);
+    }
+
+    function closeAdminLoginModal() {
+      const modal = document.getElementById('adminLoginModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function openChangePasswordModal() {
+      const modal = document.getElementById('changePasswordModal');
+      const input = document.getElementById('newPasswordInput');
+      const err = document.getElementById('changePassError');
+      err.classList.add('hidden');
+      input.value = '';
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => input.focus(), 60);
+    }
+
+    function closeChangePasswordModal() {
+      const modal = document.getElementById('changePasswordModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      checkAdminSession();
+      syncAdminUI();
+      renderFilters();
+      renderFeed();
+
+      // Personalizzazione nome feed (solo quando admin)
+      document.getElementById('brandTitle').addEventListener('blur', (e) => {
+        if (!isAdmin) return;
+        const val = e.target.textContent.trim() || 'MY FEED // ARCHIVE';
+        e.target.textContent = val;
+        localStorage.setItem(BRAND_KEY, val);
+      });
+
+      // Trigger discreto nel footer + scorciatoia Ctrl+Shift+L / Cmd+Shift+L
+      document.getElementById('secretAdminTrigger').addEventListener('click', openAdminLoginModal);
+
+      document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') {
+          e.preventDefault();
+          if (isAdmin) {
+            showToast('Sei già in modalità Admin');
+          } else {
+            openAdminLoginModal();
+          }
+        }
+        if (e.key === 'Escape') {
+          closeDetailModal();
+          closeAdminLoginModal();
+          closeChangePasswordModal();
+        }
+      });
+
+      // Submit Login Admin
+      document.getElementById('adminLoginForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const entered = document.getElementById('adminPasswordInput').value;
+        const err = document.getElementById('adminLoginError');
+
+        if (entered === getAdminPassword()) {
+          isAdmin = true;
+          sessionStorage.setItem(ADMIN_SESSION_KEY, 'true');
+          closeAdminLoginModal();
+          syncAdminUI();
+          showToast('Console Admin sbloccata');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+          err.classList.remove('hidden');
+          document.getElementById('adminPasswordInput').select();
+        }
+      });
+
+      document.getElementById('closeAdminLoginBtn').addEventListener('click', closeAdminLoginModal);
+      document.getElementById('adminLoginModal').addEventListener('click', (e) => {
+        if (e.target.id === 'adminLoginModal') closeAdminLoginModal();
+      });
+
+      // Logout Admin
+      document.getElementById('adminLogoutBtn').addEventListener('click', () => {
+        isAdmin = false;
+        sessionStorage.removeItem(ADMIN_SESSION_KEY);
+        syncAdminUI();
+        closeDetailModal();
+        showToast('Vista pubblica ripristinata');
+      });
+
+      // Cambio Password Admin
+      document.getElementById('openChangePassBtn').addEventListener('click', openChangePasswordModal);
+      document.getElementById('closeChangePassBtn').addEventListener('click', closeChangePasswordModal);
+      document.getElementById('changePasswordModal').addEventListener('click', (e) => {
+        if (e.target.id === 'changePasswordModal') closeChangePasswordModal();
+      });
+
+      document.getElementById('changePasswordForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const nextPass = document.getElementById('newPasswordInput').value.trim();
+        const err = document.getElementById('changePassError');
+        if (nextPass.length < 4) {
+          err.classList.remove('hidden');
+          return;
+        }
+        localStorage.setItem(ADMIN_PASS_KEY, nextPass);
+        closeChangePasswordModal();
+        showToast('Password aggiornata!');
+      });
+
+      // Incolla immagine dagli appunti ovunque (attivo SOLO in modalità Admin)
+      window.addEventListener('paste', (e) => {
+        if (!isAdmin) return;
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].type.startsWith('image/')) {
+            e.preventDefault();
+            switchComposerTab('file');
+            handleImageFile(items[i].getAsFile());
+            return;
+          }
+        }
+      });
+
+      // Ricerca & Reset
+      document.getElementById('searchInput').addEventListener('input', (e) => {
+        searchQuery = e.target.value;
+        renderFeed();
+      });
+
+      document.getElementById('clearFiltersBtn').addEventListener('click', () => {
+        activeFilter = 'tutto';
+        searchQuery = '';
+        document.getElementById('searchInput').value = '';
+        renderFilters();
+        renderFeed();
+      });
+
+      document.getElementById('resetDemoBtn').addEventListener('click', () => {
+        if (!isAdmin) return;
+        posts = [...DEFAULT_POSTS];
+        closeBottomPlayer();
+        savePosts();
+        activeFilter = 'tutto';
+        searchQuery = '';
+        document.getElementById('searchInput').value = '';
+        renderFilters();
+        renderFeed();
+        showToast('Feed iniziale ripristinato');
+      });
+
+      // Player & Modale Dettaglio
+      document.getElementById('closePlayerBtn').addEventListener('click', closeBottomPlayer);
+      document.getElementById('closeModalBtn').addEventListener('click', closeDetailModal);
+      document.getElementById('detailModal').addEventListener('click', (e) => {
+        if (e.target.id === 'detailModal') closeDetailModal();
+      });
+    });
+  </script>
+</body>
+</html>
