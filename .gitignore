@@ -9,3 +9,7 @@ playwright-report/
 .env.*
 !.env.example
 .DS_Store
+
+# Local only: old prototype and one-shot data files (not published)
+legacy/
+supabase/seed/
