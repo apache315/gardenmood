@@ -90,6 +90,12 @@ describe('isPublicHostname', () => {
     expect(isPublicHostname('169.254.169.254')).toBe(false);
   });
 
+  it('rejects IPv4 octets with leading zeros (legacy octal notation)', () => {
+    expect(isPublicHostname('012.0.0.1')).toBe(false); // octal 012 = 10
+    expect(isPublicHostname('0177.0.0.1')).toBe(false); // octal 0177 = 127
+    expect(isPublicHostname('10.00.0.1')).toBe(false);
+  });
+
   it('rejects IPv6 loopback and unspecified, bare or bracketed', () => {
     expect(isPublicHostname('::1')).toBe(false);
     expect(isPublicHostname('[::1]')).toBe(false);

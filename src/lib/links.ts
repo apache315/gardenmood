@@ -70,6 +70,8 @@ function isNonPublicIPv4(a: number, b: number): boolean {
 function parseIPv4(host: string): [number, number, number, number] | null {
   const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (!m) return null;
+  // Leading zeros mean octal under legacy inet_aton rules (012 = 10): refuse, don't guess.
+  if (m.slice(1).some((s) => /^0\d/.test(s))) return null;
   const o = m.slice(1).map(Number) as [number, number, number, number];
   return o.every((n) => n <= 255) ? o : null;
 }
