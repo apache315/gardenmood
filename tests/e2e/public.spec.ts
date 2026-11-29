@@ -32,6 +32,30 @@ test.describe('home without JavaScript', () => {
     await expect(page.locator('[aria-current="true"]')).toHaveCount(1);
   });
 
+  test('pill counts are computed on the server', async ({ page }) => {
+    await page.goto('/?c=film');
+    await expect(page.getByRole('link', { name: /^Tutto\b/ })).toHaveText(/Tutto\s*6/);
+    await expect(page.getByRole('link', { name: /^Musica\b/ })).toHaveText(/Musica\s*2/);
+    await expect(page.getByRole('link', { name: /^Film\b/ })).toHaveText(/Film\s*1/);
+  });
+
+  test('the pinned post is featured on tutto only', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('[data-featured] article')).toHaveCount(1);
+    await expect(page.locator('[data-featured] a[href="/p/la-haine"]')).toHaveCount(1);
+
+    await page.goto('/?c=musica');
+    await expect(page.locator('article')).toHaveCount(2);
+    await expect(page.locator('article[data-category="film"]')).toHaveCount(0);
+    await expect(page.locator('[data-featured]')).toHaveCount(0);
+  });
+
+  test('the search box stays hidden without JavaScript', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('[data-search]')).toBeHidden();
+    await expect(page.getByRole('searchbox')).toHaveCount(0);
+  });
+
   test('unknown ?c= falls back to tutto', async ({ page }) => {
     await page.goto('/?c=zzz');
     await expect(page.locator('article')).toHaveCount(6);
@@ -50,6 +74,11 @@ test.describe('home without JavaScript', () => {
     expect(html).not.toContain('drop2026');
     expect(html).not.toContain('ADMIN');
   });
+
+  test('no link points to admin', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('a[href*="admin" i]')).toHaveCount(0);
+  });
 });
 
 test.describe('home with JavaScript', () => {
@@ -61,6 +90,58 @@ test.describe('home with JavaScript', () => {
     await expect(page.locator('article:visible')).toHaveCount(1);
     await expect(page.locator('article:visible a[href="/p/la-haine"]')).toHaveCount(1);
   });
+
+  test('a search with no match shows the empty state', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('searchbox', { name: 'Cerca nel feed' }).fill('zzqqxx');
+    await expect(page.locator('article:visible')).toHaveCount(0);
+    await expect(page.getByText('Niente qui, per ora.')).toBeVisible();
+  });
+
+  // The focus ring lives on the stretched link's ::after (it covers the card).
+  // It must be drawn, and no overflow-clipping ancestor may cut it off.
+  for (const category of ['musica', 'film', 'arte', 'articoli', 'pensieri']) {
+    test(`keyboard focus on a ${category} card is visible and not clipped`, async ({ page }) => {
+      await page.goto(`/?c=${category}`);
+      const link = page.locator(`article[data-category="${category}"] a[href^="/p/"]`).first();
+      await link.focus();
+      const ring = await link.evaluate((a) => {
+        const after = getComputedStyle(a, '::after');
+        const width = parseFloat(after.outlineWidth);
+        const offset = parseFloat(after.outlineOffset);
+        const article = a.closest('article')!;
+        const box = article.getBoundingClientRect();
+        // ::after is inset-0 inside the article's padding box; the ring extends by offset + width.
+        const grow = offset + width;
+        const outer = {
+          left: box.left + article.clientLeft - grow,
+          top: box.top + article.clientTop - grow,
+          right: box.left + article.clientLeft + article.clientWidth + grow,
+          bottom: box.top + article.clientTop + article.clientHeight + grow,
+        };
+        const clippedBy: string[] = [];
+        for (let el: Element | null = article; el && el !== document.documentElement; el = el.parentElement) {
+          const s = getComputedStyle(el);
+          if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+          const r = el.getBoundingClientRect();
+          const pad = {
+            left: r.left + el.clientLeft,
+            top: r.top + el.clientTop,
+            right: r.left + el.clientLeft + el.clientWidth,
+            bottom: r.top + el.clientTop + el.clientHeight,
+          };
+          if (outer.left < pad.left || outer.top < pad.top || outer.right > pad.right || outer.bottom > pad.bottom) {
+            clippedBy.push(`${el.tagName.toLowerCase()}.${el.className}`.slice(0, 60));
+          }
+        }
+        return { style: after.outlineStyle, width, color: after.outlineColor, clippedBy };
+      });
+      expect(ring.style).not.toBe('none');
+      expect(ring.width).toBeGreaterThanOrEqual(2);
+      expect(ring.color).not.toMatch(/rgba\(\d+, \d+, \d+, 0\)|transparent/);
+      expect(ring.clippedBy).toEqual([]);
+    });
+  }
 });
 
 test.describe('HTTP behaviour', () => {
