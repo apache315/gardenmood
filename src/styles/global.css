@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
 @import 'tailwindcss';
 
 @theme {
@@ -8,13 +7,59 @@
   --color-border: #262626;
   /* Accento proprio di GardenMood: si cambia solo qui. */
   --color-accent: #d4ff3a;
+  /* Colori di piattaforma: solo nei badge, mai sull'interfaccia. */
+  --color-spotify: #1ed760;
 
   --font-display: 'Space Grotesk', sans-serif;
   --font-sans: 'Plus Jakarta Sans', sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
+
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html {
+  color-scheme: dark;
 }
 
 body {
   background-color: var(--color-bg-main);
+  color: #f5f5f5;
   font-family: var(--font-sans);
+}
+
+::selection {
+  background-color: var(--color-accent);
+  color: #090909;
+}
+
+/* In the base layer so component utilities (e.g. stretched card links) can override it. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Card entry animation: only for people who have not asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes drop-in {
+    from {
+      opacity: 0;
+      transform: translateY(14px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+  .card-enter {
+    animation: drop-in 0.42s var(--ease-spring) backwards;
+  }
 }

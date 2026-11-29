@@ -1,0 +1,62 @@
+---
+import '../styles/global.css';
+import { SITE } from '../lib/site';
+import Toast from '../components/Toast.astro';
+
+interface Props {
+  title: string;
+  description: string;
+  /** Absolute URL. */
+  image: string;
+  /** Absolute canonical URL. */
+  url: string;
+  noindex?: boolean;
+  ogType?: 'website' | 'article';
+}
+
+const { title, description, image, url, noindex = false, ogType = 'website' } = Astro.props;
+---
+
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#090909" />
+    <meta name="color-scheme" content="dark" />
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="canonical" href={url} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <meta property="og:type" content={ogType} />
+    <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:locale" content="it_IT" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={image} />
+    <meta property="og:url" content={url} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={image} />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+    />
+  </head>
+  <body class="flex min-h-screen flex-col antialiased">
+    <a
+      href="#contenuto"
+      class="sr-only z-50 rounded-full bg-accent px-4 py-3 font-mono text-xs font-semibold text-black focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+    >
+      Salta al contenuto
+    </a>
+    <slot />
+    <Toast />
+  </body>
+</html>

@@ -1,17 +1,99 @@
 ---
-import '../styles/global.css';
+import Base from '../layouts/Base.astro';
+import Header from '../components/Header.astro';
+import Intro from '../components/Intro.astro';
+import FilterBar, { type Filter } from '../components/FilterBar.astro';
+import PostCard from '../components/PostCard.astro';
+import Footer from '../components/Footer.astro';
+import { getPostsSource } from '../lib/posts';
+import { SITE, siteUrl } from '../lib/site';
+import type { Category, Post } from '../lib/types';
+
+const CATEGORIES: Category[] = ['musica', 'film', 'arte', 'articoli', 'pensieri'];
+const isCategory = (value: string | null): value is Category =>
+  CATEGORIES.includes(value as Category);
+
+const param = Astro.url.searchParams.get('c');
+const active: Filter = isCategory(param) ? param : 'tutto';
+
+let posts: Post[] | null = null;
+try {
+  posts = await getPostsSource().listPosts();
+  Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=600');
+} catch (error) {
+  console.error('Home: listPosts failed', error);
+  Astro.response.status = 503;
+  Astro.response.headers.set('Cache-Control', 'no-store');
+}
+
+const all = posts ?? [];
+const counts = Object.fromEntries([
+  ['tutto', all.length],
+  ...CATEGORIES.map((c) => [c, all.filter((p) => p.category === c).length]),
+]) as Record<Filter, number>;
+
+// The pinned post is featured only on "tutto"; inside a category it is a normal card.
+const featured = active === 'tutto' ? all.find((p) => p.pinned) : undefined;
+const grid = all.filter((p) => p !== featured && (active === 'tutto' || p.category === active));
+
+const site = siteUrl(Astro.url.origin);
+const canonical = active === 'tutto' ? `${site}/` : `${site}/?c=${active}`;
 ---
 
-<!doctype html>
-<html lang="it">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GardenMood</title>
-  </head>
-  <body class="text-white">
-    <main class="p-6">
-      <h1 class="font-display text-2xl text-accent">GardenMood</h1>
-    </main>
-  </body>
-</html>
+<Base title={SITE.name} description={SITE.manifesto} image={`${site}/og-default.png`} url={canonical}>
+  <Header search={posts !== null && all.length > 0} />
+
+  <main id="contenuto" class="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 sm:px-6 sm:pt-8 lg:px-8">
+    <Intro />
+
+    {
+      posts === null ? (
+        <div class="my-6 rounded-2xl border border-border bg-card p-8 text-center sm:p-12">
+          <p class="mb-2 font-display text-xl font-bold text-white">Non riesco a caricare l'archivio.</p>
+          <p class="text-sm text-neutral-300">Riprova tra poco.</p>
+        </div>
+      ) : (
+        <>
+          <FilterBar active={active} counts={counts} />
+
+          {featured && (
+            <section data-featured aria-label="In evidenza">
+              <p class="mb-2 font-mono text-[11px] font-semibold tracking-wider text-accent uppercase">
+                ● In evidenza
+              </p>
+              <PostCard post={featured} featured />
+            </section>
+          )}
+
+          {!featured && grid.length === 0 ? (
+            <div class="my-6 rounded-2xl border border-border bg-card p-8 text-center sm:p-12">
+              <p class="mb-5 font-display text-xl font-bold text-white">Niente qui, per ora.</p>
+              <a
+                href="/"
+                class="inline-flex min-h-11 items-center rounded-full bg-accent px-5 text-xs font-bold tracking-wider text-black uppercase"
+              >
+                Mostra tutto
+              </a>
+            </div>
+          ) : (
+            <div data-feed class="columns-1 gap-5 md:columns-2 lg:columns-3">
+              {grid.map((post) => (
+                <PostCard post={post} />
+              ))}
+            </div>
+          )}
+
+          <p data-search-empty hidden class="my-6 rounded-2xl border border-border bg-card p-8 text-center font-display text-xl font-bold text-white sm:p-12">
+            Niente qui, per ora.
+          </p>
+        </>
+      )
+    }
+  </main>
+
+  <Footer />
+</Base>
+
+<script>
+  import '../scripts/feed';
+</script>
