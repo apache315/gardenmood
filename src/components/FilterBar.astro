@@ -1,7 +1,7 @@
 ---
 import type { Category } from '../lib/types';
 
-export type Filter = 'tutto' | Category;
+export type Filter = 'ultimi' | Category;
 
 interface Props {
   active: Filter;
@@ -9,7 +9,7 @@ interface Props {
 }
 
 const FILTERS: { id: Filter; label: string }[] = [
-  { id: 'tutto', label: 'Tutto' },
+  { id: 'ultimi', label: 'Ultimi' },
   { id: 'musica', label: 'Musica' },
   { id: 'film', label: 'Film' },
   { id: 'arte', label: 'Arte' },
@@ -24,12 +24,12 @@ const { active, counts } = Astro.props;
 <nav aria-label="Categorie" class="-mx-4 mb-6 sm:mx-0">
   <ul class="no-scrollbar flex items-center gap-2 overflow-x-auto px-4 py-1 sm:px-0">
     {
-      FILTERS.filter((f) => f.id === 'tutto' || f.id === active || counts[f.id] > 0).map((f) => {
+      FILTERS.filter((f) => f.id === 'ultimi' || f.id === active || counts[f.id] > 0).map((f) => {
         const isActive = f.id === active;
         return (
           <li class="shrink-0">
             <a
-              href={f.id === 'tutto' ? '/' : `/?c=${f.id}`}
+              href={f.id === 'ultimi' ? '/' : `/?c=${f.id}`}
               aria-current={isActive ? 'true' : undefined}
               class:list={[
                 'inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors',
@@ -39,7 +39,7 @@ const { active, counts } = Astro.props;
               ]}
             >
               <span>{f.label}</span>
-              <span class="font-mono text-[11px] opacity-80">{counts[f.id]}</span>
+              {f.id !== 'ultimi' && <span class="font-mono text-[11px] opacity-80">{counts[f.id]}</span>}
             </a>
           </li>
         );

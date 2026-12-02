@@ -8,9 +8,11 @@ interface Props {
   post: Post;
   /** Pinned post shown full width above the grid. */
   featured?: boolean;
+  /** Beyond the first screenful of "ultimi": hidden until the reader asks for more. */
+  extra?: boolean;
 }
 
-const { post, featured = false } = Astro.props;
+const { post, featured = false, extra = false } = Astro.props;
 
 const href = `/p/${post.slug}`;
 const date = formatPostDate(post.createdAt, new Date());
@@ -52,6 +54,8 @@ const meta = 'font-mono text-[11px] text-neutral-400';
       class:list={[base, card, 'music-card p-4', featured && 'md:p-6']}
       data-category={post.category}
       data-search-text={searchText}
+      data-extra={extra ? '' : undefined}
+      hidden={extra}
     >
       <div class:list={['flex gap-4 sm:block', featured && 'md:flex md:gap-6']}>
         {/* Cover: relative so the play button can sit over it, above the stretched link. */}
@@ -131,6 +135,8 @@ const meta = 'font-mono text-[11px] text-neutral-400';
       class:list={[base, card, 'p-4', featured && 'md:p-6']}
       data-category={post.category}
       data-search-text={searchText}
+      data-extra={extra ? '' : undefined}
+      hidden={extra}
     >
       <div class:list={['grid grid-cols-[auto_minmax(0,1fr)] gap-x-4', featured && 'md:gap-x-6']}>
         <div
@@ -193,6 +199,8 @@ const meta = 'font-mono text-[11px] text-neutral-400';
       class:list={[base, card]}
       data-category={post.category}
       data-search-text={searchText}
+      data-extra={extra ? '' : undefined}
+      hidden={extra}
     >
       {/* Clip the image here, not on the article, so the card's focus ring stays visible. */}
       <div class="relative w-full overflow-hidden rounded-t-[15px] bg-bg-main">
@@ -235,6 +243,8 @@ const meta = 'font-mono text-[11px] text-neutral-400';
       class:list={[base, card, 'p-5', featured && 'md:p-6']}
       data-category={post.category}
       data-search-text={searchText}
+      data-extra={extra ? '' : undefined}
+      hidden={extra}
     >
       <div class="mb-3 flex items-center justify-between gap-3">
         <span class:list={[badge, 'min-w-0 truncate border-border bg-bg-main px-2.5 py-0.5 text-neutral-200']}>
@@ -279,6 +289,8 @@ const meta = 'font-mono text-[11px] text-neutral-400';
       ]}
       data-category={post.category}
       data-search-text={searchText}
+      data-extra={extra ? '' : undefined}
+      hidden={extra}
     >
       <div class="mb-4 h-1 w-10 rounded-full bg-accent" aria-hidden="true" />
       <p

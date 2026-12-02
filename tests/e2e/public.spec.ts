@@ -34,12 +34,12 @@ test.describe('home without JavaScript', () => {
 
   test('pill counts are computed on the server', async ({ page }) => {
     await page.goto('/?c=film');
-    await expect(page.getByRole('link', { name: /^Tutto\b/ })).toHaveText(/Tutto\s*7/);
+    await expect(page.getByRole('link', { name: /^Ultimi\b/ })).toHaveText(/^Ultimi$/);
     await expect(page.getByRole('link', { name: /^Musica\b/ })).toHaveText(/Musica\s*2/);
     await expect(page.getByRole('link', { name: /^Film\b/ })).toHaveText(/Film\s*1/);
   });
 
-  test('the pinned post is featured on tutto only', async ({ page }) => {
+  test('the pinned post is featured on ultimi only', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('[data-featured] article')).toHaveCount(1);
     await expect(page.locator('[data-featured] a[href="/p/la-haine"]')).toHaveCount(1);
@@ -50,16 +50,31 @@ test.describe('home without JavaScript', () => {
     await expect(page.locator('[data-featured]')).toHaveCount(0);
   });
 
+  test('ultimi shows the first posts and "Mostra altri" reveals the rest without JavaScript', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('article:visible')).toHaveCount(6);
+    await page.getByRole('link', { name: /Mostra altri 1/ }).click();
+    await expect(page).toHaveURL(/\?tutti/);
+    await expect(page.locator('article:visible')).toHaveCount(7);
+    await expect(page.getByRole('link', { name: /Mostra altri/ })).toHaveCount(0);
+  });
+
+  test('a category lists everything it has, with no "Mostra altri"', async ({ page }) => {
+    await page.goto('/?c=musica');
+    await expect(page.locator('article:visible')).toHaveCount(2);
+    await expect(page.getByRole('link', { name: /Mostra altri/ })).toHaveCount(0);
+  });
+
   test('the search box stays hidden without JavaScript', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('[data-search]')).toBeHidden();
     await expect(page.getByRole('searchbox')).toHaveCount(0);
   });
 
-  test('unknown ?c= falls back to tutto', async ({ page }) => {
+  test('unknown ?c= falls back to ultimi', async ({ page }) => {
     await page.goto('/?c=zzz');
     await expect(page.locator('article')).toHaveCount(7);
-    await expect(page.getByRole('link', { name: /^Tutto\b/ })).toHaveAttribute('aria-current', 'true');
+    await expect(page.getByRole('link', { name: /^Ultimi\b/ })).toHaveAttribute('aria-current', 'true');
   });
 
   test('no horizontal scroll at 375px', async ({ page }) => {
@@ -89,6 +104,20 @@ test.describe('home with JavaScript', () => {
     await search.fill('haine');
     await expect(page.locator('article:visible')).toHaveCount(1);
     await expect(page.locator('article:visible a[href="/p/la-haine"]')).toHaveCount(1);
+  });
+
+  test('"Mostra altri" reveals the rest in place and search reaches hidden posts', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('article:visible')).toHaveCount(6);
+    await page.getByRole('searchbox', { name: 'Cerca nel feed' }).fill('zeno');
+    await expect(page.locator('article:visible')).toHaveCount(1);
+    await expect(page.getByRole('link', { name: /Mostra altri/ })).toBeHidden();
+    await page.getByRole('searchbox', { name: 'Cerca nel feed' }).fill('');
+    await expect(page.locator('article:visible')).toHaveCount(6);
+    await page.getByRole('link', { name: /Mostra altri 1/ }).click();
+    await expect(page).toHaveURL('/');
+    await expect(page.locator('article:visible')).toHaveCount(7);
+    await expect(page.getByRole('link', { name: /Mostra altri/ })).toBeHidden();
   });
 
   test('a search with no match shows the empty state', async ({ page }) => {
